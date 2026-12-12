@@ -414,6 +414,9 @@ class DockForm : Form
                 case "folder":
                     Process.Start(new ProcessStartInfo("explorer.exe", $"\"{it.Path}\"") { UseShellExecute = true });
                     break;
+                case "settings":
+                    OpenSettings();
+                    break;
                 case "url":
                     Process.Start(new ProcessStartInfo(it.Path) { UseShellExecute = true });
                     break;
@@ -489,7 +492,7 @@ class DockForm : Form
         {
             var uv = ToUV(e.Location);
             dragU = uv.X; dragV = uv.Y;
-            removing = uv.Y > PanelV1 + D(55);
+            removing = uv.Y > PanelV1 + D(55) && Items[dragIdx].Kind != "settings";
             dirty = true;
         }
         else if (bgPress && dist > D(5))
@@ -593,7 +596,13 @@ class DockForm : Form
         if (idx >= 0)
         {
             var it = Items[idx];
-            if (!it.IsSep)
+            if (it.Kind == "settings")
+            {
+                var o = m.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
+                o.Font = new Font(o.Font, FontStyle.Bold);
+                m.Items.Add("-");
+            }
+            else if (!it.IsSep)
             {
                 var open = m.Items.Add("Otwórz", null, (_, _) => Launch(it));
                 open.Font = new Font(open.Font, FontStyle.Bold);
@@ -609,8 +618,11 @@ class DockForm : Form
                 m.Items.Add("Zmień ikonę…", null, (_, _) => ChangeIcon(it));
                 if (!string.IsNullOrEmpty(it.Icon)) m.Items.Add("Przywróć ikonę domyślną", null, (_, _) => { it.Icon = ""; ReloadIcons(); cfg.Save(); });
             }
-            m.Items.Add(it.IsSep ? "Usuń odstęp" : "Usuń z docka", null, (_, _) => { Items.Remove(it); cfg.Save(); Reflow(); });
-            m.Items.Add("-");
+            if (it.Kind != "settings")
+            {
+                m.Items.Add(it.IsSep ? "Usuń odstęp" : "Usuń z docka", null, (_, _) => { Items.Remove(it); cfg.Save(); Reflow(); });
+                m.Items.Add("-");
+            }
         }
         m.Items.Add("Dodaj aplikację lub plik…", null, (_, _) => AddApp(idx >= 0 ? idx + 1 : -1));
         m.Items.Add("Dodaj folder…", null, (_, _) => AddFolder(idx >= 0 ? idx + 1 : -1));
@@ -627,7 +639,7 @@ class DockForm : Form
         }
         pos.DropDownItems.Add("-");
         pos.DropDownItems.Add("Wyśrodkuj", null, (_, _) => { cfg.Offset = 0; cfg.Save(); Reflow(); });
-        pos.DropDownItems.Add(new ToolStripMenuItem("Wskazówka: przeciągnij tło docka") { Enabled = false });
+        pos.DropDownItems.Add(new ToolStripMenuItem("Albo przeciągnij tło docka myszą") { Enabled = false });
         m.Items.Add(pos);
 
         var size = new ToolStripMenuItem("Rozmiar ikon");
@@ -654,9 +666,27 @@ class DockForm : Form
             if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (aplikacje i foldery MrPrompt)?", "MrPrompt Dock", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             Items.Clear(); Items.AddRange(Config.Seed()); ReloadIcons(); cfg.Save(); Reflow(); PollRunning();
         });
+        m.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
         m.Items.Add("Zamknij dok", null, (_, _) => Close());
         m.Show(Cursor.Position);
     }
+
+    // ---- ustawienia (okno) ----
+    SettingsForm settingsForm;
+    void OpenSettings()
+    {
+        if (settingsForm != null && !settingsForm.IsDisposed) { settingsForm.Activate(); return; }
+        settingsForm = new SettingsForm(this, cfg);
+        settingsForm.Show();
+    }
+    internal void ApplyEdge(string edge) { cfg.Edge = edge; cfg.Offset = 0; cfg.Save(); Reflow(); }
+    internal void ApplyOffset(int off) { cfg.Offset = off; cfg.Save(); Reflow(); }
+    internal void ApplyScreen(string name) { cfg.ScreenName = name; cfg.Offset = 0; cfg.Save(); Reflow(); }
+    internal void ApplyTopmost(bool on) { cfg.Topmost = on; TopMost = on; cfg.Save(); }
+    internal void ApplySize(int px) { cfg.IconSize = px; cfg.Save(); Reflow(); }
+    internal void ApplyZoom(bool on) { cfg.Zoom = on; cfg.Save(); Reflow(); }
+    internal int OffsetLimit() { var wa = Scr().WorkingArea; return (Horiz ? wa.Width : wa.Height) / 2; }
+    internal static bool Autostart { get => IsAutostart(); set => SetAutostart(value); }
 
     void EditItem(Item it)
     {

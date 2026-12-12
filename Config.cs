@@ -51,6 +51,24 @@ public class Config
     }
     static string FilePath => System.IO.Path.Combine(Dir, "dock.json");
 
+    public const string PanelUrl = "http://centrumwymiany.localhost:8080/index.php";
+
+    // porządki w zapisanej liście: stary skrót do start-panel.bat -> adres panelu; ikona Ustawień zawsze jest
+    void Migrate()
+    {
+        bool ch = false;
+        foreach (var it in Items)
+            if (it.Path != null && it.Path.EndsWith("start-panel.bat", StringComparison.OrdinalIgnoreCase))
+            { it.Kind = "url"; it.Path = PanelUrl; it.Name = "Panel Centrum wymiany"; it.Args = ""; ch = true; }
+        if (!Items.Exists(i => i.Kind == "settings"))
+        {
+            if (Items.Count > 0 && Items[^1].Kind != "sep") Items.Add(new Item { Kind = "sep" });
+            Items.Add(new Item { Kind = "settings", Name = "Ustawienia docka" });
+            ch = true;
+        }
+        if (ch) Save();
+    }
+
     public static Config Load()
     {
         try
@@ -58,7 +76,7 @@ public class Config
             if (File.Exists(FilePath))
             {
                 var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt);
-                if (c != null && c.Items != null) return c;
+                if (c != null && c.Items != null) { c.Migrate(); return c; }
             }
         }
         catch { /* uszkodzony plik: zaczynamy od domyślnych */ }
@@ -109,9 +127,10 @@ public class Config
         {
             list.Add(new Item { Kind = "sep" });
             Dir("Folder: Centrum wymiany", @"C:\MrPromptCentrumWymiany", "#4caf7a");
-            var bat = @"C:\MrPromptCentrumWymiany\start-panel.bat";
-            if (File.Exists(bat)) list.Add(new Item { Kind = "file", Name = "Panel Centrum wymiany (uruchom)", Path = bat });
+            list.Add(new Item { Kind = "url", Name = "Panel Centrum wymiany", Path = PanelUrl });
         }
+        list.Add(new Item { Kind = "sep" });
+        list.Add(new Item { Kind = "settings", Name = "Ustawienia docka" });
         return list;
     }
 }

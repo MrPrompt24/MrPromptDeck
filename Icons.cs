@@ -18,6 +18,7 @@ static class Icons
             {
                 case "folder": return Folder(ParseColor(it.Color, Color.FromArgb(0xf5, 0xa6, 0x23)));
                 case "url": return Globe();
+                case "settings": return Gear();
                 default:
                     if (File.Exists(it.Path)) return FromExe(it.Path);
                     if (Directory.Exists(it.Path)) return Folder(ParseColor(it.Color, Color.FromArgb(0xf5, 0xa6, 0x23)));
@@ -128,6 +129,28 @@ static class Icons
         g.DrawLine(pen, 24, 128, 232, 128);
         g.DrawArc(pen, 40, 60, 176, 120, 0, -180);
         g.DrawArc(pen, 40, 76, 176, 120, 0, 180);
+        return bm;
+    }
+
+    static Bitmap Gear()
+    {
+        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Start(bm);
+        var r = new RectangleF(16, 16, 224, 224);
+        using (var p = Round(r, 52))
+        using (var br = new LinearGradientBrush(r, Color.FromArgb(0x8a, 0x93, 0xa6), Color.FromArgb(0x4a, 0x50, 0x60), 90f)) g.FillPath(br, p);
+        var path = new GraphicsPath();
+        var pts = new System.Collections.Generic.List<PointF>();
+        const int teeth = 8; float cx = 128, cy = 128, ro = 84, ri = 66;
+        for (int i = 0; i < teeth * 4; i++)
+        {
+            double a = (i - 0.5) * Math.PI * 2 / (teeth * 4);
+            float rr = (i % 4 == 1 || i % 4 == 2) ? ro : ri;
+            pts.Add(new PointF(cx + (float)(rr * Math.Cos(a)), cy + (float)(rr * Math.Sin(a))));
+        }
+        path.AddPolygon(pts.ToArray());
+        path.AddEllipse(cx - 28, cy - 28, 56, 56);
+        using (var br = new SolidBrush(Color.FromArgb(245, 255, 255, 255))) g.FillPath(br, path);
         return bm;
     }
 
