@@ -107,7 +107,8 @@ class SettingsForm : Form
         var folder = new Button { Text = "Otwórz folder z ustawieniami", Left = 16, Top = y, Width = 210, Height = 30 };
         folder.Click += (_, _) => { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + Config.Dir + "\""); } catch { } };
         Controls.Add(folder);
-        var close = new Button { Text = "Gotowe", Left = 376, Top = y, Width = 84, Height = 30, DialogResult = DialogResult.OK };
+        var close = new Button { Text = "Gotowe", Left = 376, Top = y, Width = 84, Height = 30 };
+        close.Click += (_, _) => Close();
         Controls.Add(close); AcceptButton = close;
         y += 44;
         ClientSize = new Size(470, y);
