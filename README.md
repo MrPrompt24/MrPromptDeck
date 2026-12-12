@@ -71,10 +71,9 @@ MrPrompt Deck to mała, samodzielna aplikacja Windows działająca jak launcher:
 
 ### Instalacja
 ```bash
-git clone <adres-repozytorium>
+git clone https://github.com/MrPrompt24/MrPromptDeck.git
 cd MrPromptDeck
 ```
-<!-- TODO: uzupełnij adres repozytorium po publikacji -->
 
 Budowanie jednego pliku `.exe`:
 ```bash
@@ -146,8 +145,7 @@ Zgłoszenia i propozycje są mile widziane: otwórz issue lub pull request. Zmia
 Ten projekt jest objęty licencją MIT — zobacz plik [LICENSE](LICENSE).
 
 ### Kontakt
-Autor: MrPrompt (MrPrompt24). MrPrompt Deck — Centrum Otwartych Innowacji.
-<!-- TODO: dodaj link do profilu GitHub lub adres kontaktowy -->
+Autor: MrPrompt ([MrPrompt24](https://github.com/MrPrompt24)), strona: [mrprompt.eu](https://mrprompt.eu/). Błędy i pomysły zgłaszaj w [Issues](https://github.com/MrPrompt24/MrPromptDeck/issues). MrPrompt Deck — Centrum Otwartych Innowacji.
 
 ---
 
@@ -204,10 +202,9 @@ MrPrompt Deck is a small standalone Windows app that works as a launcher: a tran
 
 ### Installation
 ```bash
-git clone <repository-url>
+git clone https://github.com/MrPrompt24/MrPromptDeck.git
 cd MrPromptDeck
 ```
-<!-- TODO: fill in the repository URL after publishing -->
 
 Build a single `.exe`:
 ```bash
@@ -279,5 +276,4 @@ Issues and pull requests are welcome. Build with `build.bat` and verify manually
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
 
 ### Contact
-Author: MrPrompt (MrPrompt24). MrPrompt Deck — Centrum Otwartych Innowacji.
-<!-- TODO: add a GitHub profile link or contact address -->
+Author: MrPrompt ([MrPrompt24](https://github.com/MrPrompt24)), website: [mrprompt.eu](https://mrprompt.eu/). Report bugs and ideas in [Issues](https://github.com/MrPrompt24/MrPromptDeck/issues). MrPrompt Deck — Centrum Otwartych Innowacji.
