@@ -217,24 +217,17 @@ static class Icons
         return bm;
     }
 
-    // okrągłe logo w rogu docka: ikona programu na ciemnym kółku z cienką obwódką
+    // logo na wypustce docka: ikona programu w pełnej rozdzielczości
     public static Bitmap Logo()
     {
-        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        using var g = Start(bm);
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        var r = new RectangleF(6, 6, N - 12, N - 12);
-        using (var br = new LinearGradientBrush(r, Color.FromArgb(0x2c, 0x30, 0x40), Color.FromArgb(0x12, 0x14, 0x1c), 90f)) g.FillEllipse(br, r);
         try
         {
-            using var ic = new Icon(Brand.AppIcon(), 128, 128);
-            using var b = ic.ToBitmap();
-            g.DrawImage(b, 40, 40, N - 80, N - 80);
+            using var ic = Icon.ExtractIcon(Environment.ProcessPath, 0, N);
+            if (ic != null) { using var b = ic.ToBitmap(); return Fit(b); }
         }
         catch { }
-        using var pen = new Pen(Color.FromArgb(200, 255, 255, 255), 8f);
-        g.DrawEllipse(pen, r);
-        return bm;
+        try { using var ic = new Icon(Brand.AppIcon(), 64, 64); using var b = ic.ToBitmap(); return Fit(b); }
+        catch { return Missing(); }
     }
 
     static Bitmap Missing()

@@ -146,7 +146,7 @@ public class Config
     public static List<Item> BrandItems() => new()
     {
         new Item { Kind = "brand", Name = "GitHub", Path = GitHubUrl },
-        new Item { Kind = "brand", Name = "MrPrompt.eu", Path = SiteUrl },
+        new Item { Kind = "brand", Name = "Strona autora", Path = SiteUrl },
     };
 
     bool EnsureBrand()

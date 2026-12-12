@@ -8,7 +8,7 @@ Dok w stylu macOS dla Windows oraz wirtualne pulpity do sprzątania prawdziwego 
 <br>A macOS-style dock for Windows plus virtual desktops that clean up your real desktop: apps and project folders at hand, files moved (never copied) onto named desktops.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-6366f1)
+![Version 2.2.1](https://img.shields.io/badge/version-2.2.1-6366f1)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 
@@ -45,7 +45,7 @@ MrPrompt Deck to mała, samodzielna aplikacja Windows działająca jak launcher:
 - **Odnośniki**: Ctrl + przeciągnięcie dodaje odnośnik zamiast przenosić; plik zostaje na miejscu. Brakujący plik można odszukać po nazwie i rozmiarze.
 - **Sprzątanie pulpitu Windows**: jedno okno, w którym wybierasz elementy i docelowy pulpit.
 - **Automatyczne sprzątanie** (Ustawienia → Automatyka): reguły „rozszerzenie → pulpit” (np. `pdf, docx` → Dokumenty). Program przenosi pliki dopiero po zadanym czasie leżenia na pulpicie, pomija otwarte i pobierane pliki, wszystko trafia do dziennika i można to cofnąć. Są gotowe zestawy reguł.
-- **Podpisy ikon**: nazwa po najechaniu albo stale widoczna pod ikoną (Ustawienia → Dok → Wygląd). Okrągłe logo w rogu paska, stałe ikony GitHub i strony autora, okno **Pomocy** z instrukcją dla początkujących.
+- **Podpisy ikon**: nazwa po najechaniu albo stale widoczna pod ikoną (Ustawienia → Dok → Wygląd). Logo na wypustce pośrodku krawędzi paska, stałe ikony GitHub i strony autora, okno **Pomocy** z instrukcją dla początkujących.
 - **Wyszukiwarka po pulpitach** (Ctrl + Alt + F): szuka po nazwach plików, folderów i odnośników na wszystkich pulpitach, także bez polskich znaków.
 - **Szybkie wrzucanie**: przeciągnij pliki na ikonę „Pulpity” w doku i upuść na wybrany pulpit z listy. Opcjonalnie pozycja „Przenieś na pulpit MrPrompt Deck…” w menu Eksploratora.
 - **Środowisko pracy pulpitu**: lista programów, folderów, plików i stron www uruchamiana jednym kliknięciem (▶ przy pulpicie w doku lub w jego oknie).
@@ -178,7 +178,7 @@ MrPrompt Deck is a small standalone Windows app that works as a launcher: a tran
 - **Links**: Ctrl + drag adds a link instead of moving; the file stays where it is. A missing file can be found again by name and size.
 - **Clean up the Windows desktop**: one dialog to pick items and the target desktop.
 - **Automatic cleanup** (Settings → Automatyka): "extension → desktop" rules (e.g. `pdf, docx` → Documents). Files are moved only after they have sat on the desktop for a set time, open and downloading files are skipped, everything is journaled and can be undone. Ready-made rule sets are included.
-- **Icon labels**: name on hover or always visible under the icon (Settings → Dock → Appearance). Round logo at the bar's corner, fixed GitHub and website icons, and a **Help** window with a beginner's guide.
+- **Icon labels**: name on hover or always visible under the icon (Settings → Dock → Appearance). Logo tab at the bar's screen-side edge, fixed GitHub and website icons, and a **Help** window with a beginner's guide.
 - **Search across desktops** (Ctrl + Alt + F): finds file, folder and link names on all desktops, accent-insensitive.
 - **Quick drop**: drag files onto the "Pulpity" dock icon and drop them on a desktop in the pop-up list. Optional "Przenieś na pulpit MrPrompt Deck…" entry in the Explorer context menu.
 - **Desktop workspace**: a list of programs, folders, files and web pages launched with one click (▶ next to a desktop in the dock or in its window).

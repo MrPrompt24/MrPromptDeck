@@ -36,8 +36,8 @@ Chcesz zacząć? Przeciągnij dowolny program lub folder z Eksploratora na pasek
 # Ikony, których nie da się usunąć
 Pulpity, Ustawienia oraz dwie ikony autora (GitHub i strona MrPrompt.eu) są stałe. Stoją z prawej strony, oddzielone kreską.
 
-# Okrągłe logo w rogu
-Logo MrPrompt Deck przy rogu paska otwiera informacje o programie.
+# Logo na wypustce
+Logo MrPrompt Deck na wypustce pośrodku paska otwiera informacje o programie.
 
 # Gdzie jest pasek?
 Jeśli go nie widać, kliknij ikonę MrPrompt Deck przy zegarze (obok godziny) i wybierz „Pokaż / ukryj dok”."),

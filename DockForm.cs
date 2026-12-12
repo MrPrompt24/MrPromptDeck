@@ -33,29 +33,30 @@ class DockForm : Form
     // ---- wymiary (przeliczane z DPI) ----
     float Dpi => DeviceDpi / 96f;
     int D(int v) => (int)Math.Round(v * Dpi);
-    int S => D(cfg.IconSize);
+    float fit = 1f;                                                // zmniejszenie ikon, gdy pasek nie mieści się na ekranie
+    int S => Math.Max(D(20), (int)Math.Round(D(cfg.IconSize) * fit));
     int Pad => D(10);
-    bool LabelsOn => cfg.Labels == "always";
-    int Gap => LabelsOn && Horiz ? Math.Max(D(6), D(76) - S) : D(6);
+    bool labelsSuppressed;                                         // za dużo ikon: stałe podpisy chwilowo się chowają
+    bool LabelsOn => cfg.Labels == "always" && !labelsSuppressed;
+    int Gap => (int)Math.Round((LabelsOn && Horiz ? Math.Max(D(6), D(84) - D(cfg.IconSize)) : D(6)) * fit);
     int LB => LabelsOn && Horiz ? D(38) : 0;                       // pas na podpisy po stronie krawędzi (dok poziomy)
     int LabW => D(172);                                            // szerokość podpisu obok ikony (dok pionowy)
     int LV => LabelsOn && !Horiz ? D(8) + LabW : 0;
-    float LogoR => D(12);
+    int TabD => D(40);                                             // wypustka z logo od strony krawędzi ekranu
     int SepW => D(16);
-    int EdgeGap => D(8);
+    int EdgeGap => D(4) + TabD;
     float MaxZoom => cfg.Zoom ? 1.75f : 1f;
     bool Horiz => cfg.Edge == "bottom" || cfg.Edge == "top";
     int mainLen, crossLen, W, H, winX, winY;
     float panelU0, panelU1;
     int PanelV1 => EdgeGap + S + 2 * Pad + LB + LV;
-    PointF LogoC => new(panelU0 - D(1), EdgeGap + D(14));
 
     // ---- stan interakcji ----
     int hoverIdx = -1;
     bool dirty = true, menuOpen;
     int pressIdx = -1; Point pressScreen; bool dragging; int dragIdx = -1; float dragU, dragV; int dropIdx; bool removing;
     bool bgPress, bgDragging; int bgPressMain, bgPressOffset;
-    bool logoHover, logoPress; Bitmap logoBmp;
+    bool logoHover, logoPress; Bitmap logoBmp; float panelBase; int pillTextW;
     DeskPopup popup; DateTime desksHoverSince = DateTime.MinValue; bool popupSuppressed;
 
     // ---- warstwa z przezroczystością ----
@@ -228,15 +229,30 @@ class DockForm : Form
 
     void Reflow()
     {
+        var wa = Scr().WorkingArea;
+        float scrLen = Horiz ? wa.Width : wa.Height;
         float baseTotal = 0;
-        foreach (var it in Items) baseTotal += Wid(it, 1);
-        baseTotal += Gap * Math.Max(0, Items.Count - 1);
-        mainLen = Math.Max(D(320), (int)(baseTotal + 2 * Pad + S * 3.2f));
+        // jeśli ikon (z podpisami) jest za dużo, zmniejszamy je tak, aby pasek ZAWSZE mieścił się na ekranie
+        labelsSuppressed = false;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (fit = 1f; ; fit -= 0.04f)
+            {
+                baseTotal = 0;
+                foreach (var it in Items) baseTotal += Wid(it, 1);
+                baseTotal += Gap * Math.Max(0, Items.Count - 1);
+                if (baseTotal + 2 * Pad + (cfg.Zoom ? S * 1.5f : 0) <= scrLen - D(24) || fit <= 0.3f) break;
+            }
+            // podpisy przy bardzo małych ikonach i tak byłyby nieczytelne: chowamy je zamiast rozpychać pasek
+            if (pass == 0 && Horiz && cfg.Labels == "always" && fit < 0.72f) labelsSuppressed = true; else break;
+        }
+        if (!Horiz && cfg.Labels == "always") { /* pionowy: podpisy zajmują szerokość, nie długość, więc wystarczy zmniejszanie */ }
+        panelBase = baseTotal + 2 * Pad;
+        mainLen = (int)Math.Min(scrLen, Math.Max(D(320), baseTotal + 2 * Pad + S * 3.2f));
         crossLen = EdgeGap + 2 * Pad + S + LB + LV + (int)Math.Max(S * (MaxZoom - 1), S * 0.45f) + (Horiz ? D(44) : D(230));
         W = Horiz ? mainLen : crossLen;
         H = Horiz ? crossLen : mainLen;
-        var wa = Scr().WorkingArea;
-        int lim = (Horiz ? wa.Width : wa.Height) / 2;
+        int lim = OffsetLimit();
         cfg.Offset = Math.Max(-lim, Math.Min(lim, cfg.Offset));
         switch (cfg.Edge)
         {
@@ -311,7 +327,20 @@ class DockForm : Form
         return -1;
     }
 
-    bool OnLogo(float u, float v) { var c = LogoC; float dx = u - c.X, dy = v - c.Y; return dx * dx + dy * dy <= LogoR * LogoR * 1.2f; }
+    // wypustka z logo: (tu0..tu1) wzdłuż docka, v od krawędzi ekranu do krawędzi panelu
+    bool TabPill => Horiz && TabSpan(true).w <= (panelU1 - panelU0) - 2 * (D(18) + D(10) + D(6));
+    (float u0, float u1, float w) TabSpan(bool pill)
+    {
+        if (pillTextW == 0) pillTextW = TextRenderer.MeasureText(Brand.Product, new Font("Segoe UI Semibold", 15f, FontStyle.Regular, GraphicsUnit.Pixel)).Width;
+        float ls = D(34), w = D(10) + ls + D(10) + (pill ? D(8) + pillTextW * Dpi + D(24) : 0);
+        float mid = (panelU0 + panelU1) / 2f;
+        return (mid - w / 2, mid + w / 2, w);
+    }
+    bool OnLogo(float u, float v)
+    {
+        var (u0, u1, _) = TabSpan(TabPill);
+        return u >= u0 && u <= u1 && v >= 0 && v <= EdgeGap;
+    }
 
     bool OnPanel(float u, float v) => u >= panelU0 && u <= panelU1 && v >= EdgeGap - D(4) && v <= PanelV1 + D(4);
 
@@ -433,20 +462,37 @@ class DockForm : Form
                 using var sb = new SolidBrush(Color.FromArgb(10, 0, 0, 0));
                 g.FillPath(sb, sp);
             }
-            using (var path = Icons.Round(pr, rad))
+            bool pill = TabPill;
+            var (tu0, tu1, _) = TabSpan(pill);
+            using (var path = PanelPath(rad, tu0, tu1))
             {
-                using var fill = new LinearGradientBrush(pr, Color.FromArgb(205, 58, 62, 76), Color.FromArgb(205, 26, 28, 36), Horiz ? 90f : 0f);
+                var gr = MapRect(panelU0, D(2), panelU1, PanelV1);
+                using var fill = new LinearGradientBrush(gr, Color.FromArgb(205, 58, 62, 76), Color.FromArgb(205, 26, 28, 36), Horiz ? 90f : 0f) { WrapMode = WrapMode.TileFlipXY };
                 g.FillPath(fill, path);
                 using var pen = new Pen(Color.FromArgb(95, 255, 255, 255), 1.2f);
                 g.DrawPath(pen, path);
             }
 
-            // logo MrPrompt Deck: w rogu, krawędź panelu przechodzi przez jego środek (nie zabiera miejsca ikonom)
+            // logo MrPrompt Deck na wypustce, na środku krawędzi (klik = O programie)
             if (logoBmp != null)
             {
-                var lc = LogoC; float lr = LogoR * (logoHover ? 1.12f : 1f);
-                var lrc = MapRect(lc.X - lr, lc.Y - lr, lc.X + lr, lc.Y + lr);
-                g.DrawImage(logoBmp, lrc);
+                float ls = D(34) * (logoHover ? 1.08f : 1f), lu = tu0 + D(10) + D(34) / 2f, lv = D(2) + (EdgeGap - D(2) - D(4)) / 2f + D(1);
+                g.DrawImage(logoBmp, MapRect(lu - ls / 2, lv - ls / 2, lu + ls / 2, lv + ls / 2));
+                if (pill)
+                {
+                    float pu0 = tu0 + D(10) + D(34) + D(8), pu1 = tu1 - D(10), ph = D(26);
+                    var prc = MapRect(pu0, lv - ph / 2, pu1, lv + ph / 2);
+                    using (var pp = Icons.Round(prc, ph / 2f))
+                    {
+                        using var pb = new SolidBrush(Color.FromArgb(235, 20, 22, 30)); g.FillPath(pb, pp);
+                        using var ppen = new Pen(Color.FromArgb(milliAlpha(logoHover), 150, 160, 255), 1.2f); g.DrawPath(ppen, pp);
+                    }
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    using var pf = new Font("Segoe UI Semibold", 15f * Dpi, FontStyle.Regular, GraphicsUnit.Pixel);
+                    var psf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+                    g.DrawString(Brand.Product, pf, Brushes.White, prc, psf);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                }
             }
 
             // ikony
@@ -465,11 +511,8 @@ class DockForm : Form
                 string t = it.Name + (it.Running ? "  ●" : "");
                 DrawLabel(g, t, (it.U0 + it.U1) / 2f, it.Base + it.Size + D(8) + Bounce(it));
             }
-            else if (logoHover && !dragging && !menuOpen && popup == null)
-            {
-                var lc = LogoC;
-                DrawLabel(g, Brand.Product + " – o programie", lc.X + D(60), lc.Y + LogoR + D(10));
-            }
+            else if (logoHover && !pill && !dragging && !menuOpen && popup == null)
+                DrawLabel(g, Brand.Product + " – o programie", (tu0 + tu1) / 2f, EdgeGap + D(6));
 
             // przeciągana ikona
             if (dragging && dragIdx >= 0 && dragIdx < Items.Count)
@@ -485,8 +528,58 @@ class DockForm : Form
         Push();
     }
 
+    static int milliAlpha(bool hot) => hot ? 200 : 90;
+
+    // obrys panelu razem z wypustką na logo (wklęsłe łuki przy styku), liczony w osiach (u,v) i mapowany na ekran
+    GraphicsPath PanelPath(float rad, float tu0, float tu1)
+    {
+        float u0 = panelU0, u1 = panelU1, vA = EdgeGap, vB = PanelV1, vT = D(2), tr = D(14), f = D(10);
+        var pts = new List<PointF>();
+        void Arc(float cu, float cv, float r, float a0, float a1)
+        {
+            for (int i = 0; i <= 10; i++)
+            {
+                double a = (a0 + (a1 - a0) * i / 10f) * Math.PI / 180.0;
+                pts.Add(MapPt(cu + r * (float)Math.Cos(a), cv + r * (float)Math.Sin(a)));
+            }
+        }
+        bool tab = tu1 - tu0 > 2 * (tr + f) && tu0 - f > u0 + rad && tu1 + f < u1 - rad;
+        Arc(u1 - rad, vB - rad, rad, 90, 0);
+        Arc(u1 - rad, vA + rad, rad, 0, -90);
+        if (tab)
+        {
+            Arc(tu1 + f, vA - f, f, 90, 180);
+            Arc(tu1 - tr, vT + tr, tr, 0, -90);
+            Arc(tu0 + tr, vT + tr, tr, -90, -180);
+            Arc(tu0 - f, vA - f, f, 0, 90);
+        }
+        Arc(u0 + rad, vA + rad, rad, -90, -180);
+        Arc(u0 + rad, vB - rad, rad, 180, 90);
+        var gp = new GraphicsPath();
+        gp.AddPolygon(pts.ToArray());
+        return gp;
+    }
+
     // ---- stałe podpisy pod (lub obok) ikon ----
-    Font LabelFont() => new Font("Segoe UI", 11.5f * Dpi, FontStyle.Regular, GraphicsUnit.Pixel);
+    Font LabelFont() => new Font("Segoe UI Semibold", 12.5f * Dpi, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    // skrócona nazwa do stałego podpisu: bez „Folder: ” i „MrPrompt ”; folder o takiej samej nazwie jak program dostaje dopisek
+    string ShortName(Item it)
+    {
+        var n = it.Name ?? "";
+        bool fol = n.StartsWith("Folder: ", StringComparison.OrdinalIgnoreCase);
+        if (fol) n = n.Substring(8);
+        if (n.StartsWith("MrPrompt ", StringComparison.OrdinalIgnoreCase) && n.Length > 12) n = n.Substring(9);
+        if (it.Kind == "folder" && Items.Any(o => o != it && o.Kind != "folder" && !o.IsSep && string.Equals(ShortNameBase(o), n, StringComparison.OrdinalIgnoreCase))) n += " (folder)";
+        return n;
+    }
+    static string ShortNameBase(Item it)
+    {
+        var n = it.Name ?? "";
+        if (n.StartsWith("Folder: ", StringComparison.OrdinalIgnoreCase)) n = n.Substring(8);
+        if (n.StartsWith("MrPrompt ", StringComparison.OrdinalIgnoreCase) && n.Length > 12) n = n.Substring(9);
+        return n;
+    }
 
     RectangleF LabelRect(Item it)
     {
@@ -505,16 +598,16 @@ class DockForm : Form
         using var f = LabelFont();
         var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter };
         float w = Horiz ? S + Gap - D(2) : LabW, h = Horiz ? D(28) : S;
-        g.MeasureString(it.Name, f, new SizeF(w, h), sf, out int fit, out _);
-        return fit < it.Name.Length;
+        var nm = ShortName(it);
+        g.MeasureString(nm, f, new SizeF(w, h), sf, out int fitCh, out _);
+        return fitCh < nm.Length || nm != it.Name;
     }
 
     void DrawStaticLabels(Graphics g)
     {
         using var f = LabelFont();
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;   // ClearType na przezroczystym tle daje kolorowe obwódki
-        using var br = new SolidBrush(Color.FromArgb(235, 238, 244));
-        using var sh = new SolidBrush(Color.FromArgb(120, 0, 0, 0));
+        using var br = new SolidBrush(Color.White);
         var sf = new StringFormat
         {
             Alignment = Horiz ? StringAlignment.Center : cfg.Edge == "right" ? StringAlignment.Far : StringAlignment.Near,
@@ -526,8 +619,7 @@ class DockForm : Form
             if (it.IsSep || (dragging && i == dragIdx) || string.IsNullOrEmpty(it.Name)) continue;
             var r = LabelRect(it);
             if (r.Width < D(20) || r.Height < D(10)) continue;
-            g.DrawString(it.Name, f, sh, new RectangleF(r.X + 1, r.Y + 1, r.Width, r.Height), sf);
-            g.DrawString(it.Name, f, br, r, sf);
+            g.DrawString(ShortName(it), f, br, r, sf);
         }
     }
 
@@ -981,7 +1073,7 @@ class DockForm : Form
     internal void ApplySize(int px) { cfg.IconSize = px; cfg.Save(); Reflow(); }
     internal void ApplyLabels(string mode) { cfg.Labels = mode == "always" ? "always" : "hover"; cfg.Save(); Reflow(); }
     internal void ApplyZoom(bool on) { cfg.Zoom = on; cfg.Save(); Reflow(); }
-    internal int OffsetLimit() { var wa = Scr().WorkingArea; return (Horiz ? wa.Width : wa.Height) / 2; }
+    internal int OffsetLimit() { var wa = Scr().WorkingArea; return Math.Max(0, (int)(((Horiz ? wa.Width : wa.Height) - panelBase - D(12)) / 2)); }
     internal static bool Autostart { get => IsAutostart(); set => SetAutostart(value); }
 
     void EditItem(Item it)
