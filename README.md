@@ -8,7 +8,7 @@ Dok w stylu macOS dla Windows oraz wirtualne pulpity do sprzątania prawdziwego 
 <br>A macOS-style dock for Windows plus virtual desktops that clean up your real desktop: apps and project folders at hand, files moved (never copied) onto named desktops.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Version 2.2.1](https://img.shields.io/badge/version-2.2.1-6366f1)
+![Version 2.2.2](https://img.shields.io/badge/version-2.2.2-6366f1)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 

@@ -101,7 +101,8 @@ public class Config
     }
     static string FilePath => System.IO.Path.Combine(Dir, "dock.json");
 
-    public const string GitHubUrl = "https://github.com/MrPrompt24/";
+    public const string GitHubUrl = "https://MrPrompt24.github.io/";
+    const string OldGitHubUrl = "https://github.com/MrPrompt24/";
     public const string SiteUrl = "https://mrprompt.eu/";
 
     public const string PanelUrl = "http://centrumwymiany.localhost:8080/index.php";
@@ -152,6 +153,8 @@ public class Config
     bool EnsureBrand()
     {
         bool ch = false, added = false;
+        // wcześniejsza wersja kierowała ikonę GitHub na profil: przestawiamy ją na nową stronę (bez dublowania ikony)
+        foreach (var o in Items.FindAll(i => i.Kind == "brand" && string.Equals(i.Path, OldGitHubUrl, StringComparison.OrdinalIgnoreCase))) { o.Path = GitHubUrl; ch = true; }
         foreach (var b in BrandItems())
         {
             var have = Items.Find(i => i.Kind == "brand" && string.Equals(i.Path, b.Path, StringComparison.OrdinalIgnoreCase));

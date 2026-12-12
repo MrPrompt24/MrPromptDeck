@@ -356,13 +356,15 @@ class DockForm : Form
         {
             inside = OnPanel(uv.X, uv.Y) || HitItem(uv.X, uv.Y) >= 0;
             if (cp.X < winX || cp.Y < winY || cp.X >= winX + W || cp.Y >= winY + H) inside = false;
+            // kursor musi być NAD oknem docka: jeśli w tym miejscu jest okno innej aplikacji (np. pełnoekranowe), dok nie reaguje
+            if (inside && !CursorOverDock(cp)) inside = false;
             int h = inside ? HitItem(uv.X, uv.Y) : -1;
             if (h != hoverIdx) { hoverIdx = h; dirty = true; }
         }
         else if (dragging) { hoverIdx = -1; }
 
         {
-            bool lh = !dragging && !bgDragging && !menuOpen && cp.X >= winX && cp.Y >= winY && cp.X < winX + W && cp.Y < winY + H && OnLogo(uv.X, uv.Y);
+            bool lh = !dragging && !bgDragging && !menuOpen && CursorOverDock(cp) && cp.X >= winX && cp.Y >= winY && cp.X < winX + W && cp.Y < winY + H && OnLogo(uv.X, uv.Y);
             if (lh != logoHover) { logoHover = lh; dirty = true; }
         }
 
@@ -388,6 +390,18 @@ class DockForm : Form
         }
         if (dragging) dirty = true;
         if (dirty) { DoLayout(); Render(); dirty = false; }
+    }
+
+    bool CursorOverDock(Point cp)
+    {
+        try
+        {
+            var h = WindowFromPoint(new POINT { x = cp.X, y = cp.Y });
+            if (h == IntPtr.Zero) return false;
+            var root = GetAncestor(h, 2);   // GA_ROOT
+            return h == Handle || root == Handle;
+        }
+        catch { return true; }
     }
 
     // =============== menu "Pulpity" po najechaniu ===============

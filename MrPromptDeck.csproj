@@ -8,7 +8,7 @@
     <AssemblyName>MrPromptDeck</AssemblyName>
     <RootNamespace>MrPromptDeck</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.2.1</Version>
+    <Version>2.2.2</Version>
     <Product>MrPrompt Deck</Product>
     <Company>MrPrompt</Company>
     <Authors>MrPrompt</Authors>
