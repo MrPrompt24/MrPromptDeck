@@ -1,0 +1,706 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using static MrPromptDock.Native;
+
+namespace MrPromptDock;
+
+class DockForm : Form
+{
+    readonly Config cfg = Config.Load();
+    List<Item> Items => cfg.Items;
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
+    readonly System.Windows.Forms.Timer runTimer = new() { Interval = 2500 };
+    NotifyIcon tray;
+
+    // ---- wymiary (przeliczane z DPI) ----
+    float Dpi => DeviceDpi / 96f;
+    int D(int v) => (int)Math.Round(v * Dpi);
+    int S => D(cfg.IconSize);
+    int Pad => D(10);
+    int Gap => D(6);
+    int SepW => D(16);
+    int EdgeGap => D(8);
+    float MaxZoom => cfg.Zoom ? 1.75f : 1f;
+    bool Horiz => cfg.Edge == "bottom" || cfg.Edge == "top";
+    int mainLen, crossLen, W, H, winX, winY;
+    float panelU0, panelU1;
+    int PanelV1 => EdgeGap + S + 2 * Pad;
+
+    // ---- stan interakcji ----
+    int hoverIdx = -1;
+    bool dirty = true, menuOpen;
+    int pressIdx = -1; Point pressScreen; bool dragging; int dragIdx = -1; float dragU, dragV; int dropIdx; bool removing;
+    bool bgPress, bgDragging; int bgPressMain, bgPressOffset;
+
+    // ---- warstwa z przezroczystością ----
+    Bitmap bm; IntPtr memDC, dib, dibBits, oldObj; int dibW, dibH;
+
+    protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (cfg.Topmost ? WS_EX_TOPMOST : 0);
+            return cp;
+        }
+    }
+
+    public DockForm()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        AllowDrop = true;
+        TopMost = cfg.Topmost;
+        Text = "MrPrompt Dock";
+        Size = new Size(10, 10);
+        Location = new Point(-32000, -32000);
+
+        tray = new NotifyIcon { Text = "MrPrompt Dock", Visible = true };
+        try { tray.Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { tray.Icon = SystemIcons.Application; }
+        var tm = new ContextMenuStrip();
+        tm.Items.Add("Pokaż / ukryj dok", null, (_, _) => ToggleVisible());
+        tm.Items.Add("Dodaj aplikację…", null, (_, _) => AddApp(-1));
+        tm.Items.Add("-");
+        tm.Items.Add("Zamknij dok", null, (_, _) => Close());
+        tray.ContextMenuStrip = tm;
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleVisible(); };
+
+        timer.Tick += (_, _) => Tick();
+        runTimer.Tick += (_, _) => PollRunning();
+        SystemEvents.DisplaySettingsChanged += (_, _) => BeginInvoke(new Action(Reflow));
+    }
+
+    void ToggleVisible() { Visible = !Visible; if (Visible) { dirty = true; } }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ReloadIcons();
+        Reflow();
+        PollRunning();
+        timer.Start(); runTimer.Start();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        timer.Stop(); runTimer.Stop();
+        tray.Visible = false; tray.Dispose();
+        base.OnFormClosed(e);
+    }
+
+    // =============== układ ===============
+    float Wid(Item it, float scale) => it.IsSep ? SepW : S * scale;
+
+    Screen Scr()
+    {
+        foreach (var s in Screen.AllScreens) if (s.DeviceName == cfg.ScreenName) return s;
+        return Screen.PrimaryScreen;
+    }
+
+    void Reflow()
+    {
+        float baseTotal = 0;
+        foreach (var it in Items) baseTotal += Wid(it, 1);
+        baseTotal += Gap * Math.Max(0, Items.Count - 1);
+        mainLen = Math.Max(D(320), (int)(baseTotal + 2 * Pad + S * 3.2f));
+        crossLen = EdgeGap + 2 * Pad + S + (int)Math.Max(S * (MaxZoom - 1), S * 0.45f) + (Horiz ? D(44) : D(230));
+        W = Horiz ? mainLen : crossLen;
+        H = Horiz ? crossLen : mainLen;
+        var wa = Scr().WorkingArea;
+        int lim = (Horiz ? wa.Width : wa.Height) / 2;
+        cfg.Offset = Math.Max(-lim, Math.Min(lim, cfg.Offset));
+        switch (cfg.Edge)
+        {
+            case "top": winX = wa.Left + (wa.Width - W) / 2 + cfg.Offset; winY = wa.Top; break;
+            case "left": winX = wa.Left; winY = wa.Top + (wa.Height - H) / 2 + cfg.Offset; break;
+            case "right": winX = wa.Right - W; winY = wa.Top + (wa.Height - H) / 2 + cfg.Offset; break;
+            default: winX = wa.Left + (wa.Width - W) / 2 + cfg.Offset; winY = wa.Bottom - H; break;
+        }
+        SetBounds(winX, winY, W, H);
+        if (bm == null || bm.Width != W || bm.Height != H) { bm?.Dispose(); bm = new Bitmap(W, H, PixelFormat.Format32bppPArgb); }
+        DoLayout();
+        dirty = true;
+    }
+
+    // (u,v): u = wzdłuż docka, v = od krawędzi ekranu do środka
+    PointF ToUV(Point p) => cfg.Edge switch
+    {
+        "top" => new PointF(p.X, p.Y),
+        "left" => new PointF(p.Y, p.X),
+        "right" => new PointF(p.Y, W - p.X),
+        _ => new PointF(p.X, H - p.Y),
+    };
+    PointF MapPt(float u, float v) => cfg.Edge switch
+    {
+        "top" => new PointF(u, v),
+        "left" => new PointF(v, u),
+        "right" => new PointF(W - v, u),
+        _ => new PointF(u, H - v),
+    };
+    RectangleF MapRect(float u0, float v0, float u1, float v1)
+    {
+        var a = MapPt(u0, v0); var b = MapPt(u1, v1);
+        return RectangleF.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+    }
+
+    void DoLayout()
+    {
+        Item drag = dragging && dragIdx >= 0 && dragIdx < Items.Count ? Items[dragIdx] : null;
+        var others = Items.Where(i => i != drag).ToList();
+        int ins = -1;
+        if (drag != null)
+        {
+            float tot = others.Sum(o => Wid(o, o.Scale)) + Gap * Math.Max(0, others.Count - 1);
+            float cu = mainLen / 2f - tot / 2f; int cnt = 0;
+            foreach (var o in others) { float w = Wid(o, o.Scale); if (cu + w / 2 < dragU) cnt++; cu += w + Gap; }
+            ins = cnt; dropIdx = cnt;
+        }
+        var seq = new List<(Item it, float w)>();
+        for (int i = 0; i <= others.Count; i++)
+        {
+            if (i == ins) seq.Add((null, Wid(drag, 1)));
+            if (i < others.Count) seq.Add((others[i], Wid(others[i], others[i].Scale)));
+        }
+        float total = seq.Sum(s => s.w) + Gap * Math.Max(0, seq.Count - 1);
+        float u = mainLen / 2f - total / 2f;
+        panelU0 = u - Pad; panelU1 = u + total + Pad;
+        foreach (var (it, w) in seq)
+        {
+            if (it != null) { it.U0 = u; it.U1 = u + w; it.Size = it.IsSep ? S : w; it.Base = EdgeGap + Pad; }
+            u += w + Gap;
+        }
+    }
+
+    int HitItem(float u, float v)
+    {
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (dragging && i == dragIdx) continue;
+            var it = Items[i];
+            if (u >= it.U0 - Gap / 2f && u <= it.U1 + Gap / 2f && v >= 0 && v <= it.Base + it.Size + D(4)) return i;
+        }
+        return -1;
+    }
+
+    bool OnPanel(float u, float v) => u >= panelU0 && u <= panelU1 && v >= EdgeGap - D(4) && v <= PanelV1 + D(4);
+
+    // =============== pętla ===============
+    void Tick()
+    {
+        if (!Visible || bm == null) return;
+        var cp = Cursor.Position;
+        var uv = ToUV(new Point(cp.X - winX, cp.Y - winY));
+        bool inside = false;
+
+        if (!dragging && !bgDragging && !menuOpen)
+        {
+            inside = OnPanel(uv.X, uv.Y) || HitItem(uv.X, uv.Y) >= 0;
+            if (cp.X < winX || cp.Y < winY || cp.X >= winX + W || cp.Y >= winY + H) inside = false;
+            int h = inside ? HitItem(uv.X, uv.Y) : -1;
+            if (h != hoverIdx) { hoverIdx = h; dirty = true; }
+        }
+        else if (dragging) { hoverIdx = -1; }
+
+        float sigma = S * 1.0f;
+        foreach (var it in Items)
+        {
+            float target = 1f;
+            if (cfg.Zoom && inside && !it.IsSep && !dragging)
+            {
+                float d = uv.X - (it.U0 + it.U1) / 2f;
+                target = 1f + (MaxZoom - 1f) * (float)Math.Exp(-d * d / (2 * sigma * sigma));
+            }
+            float diff = target - it.Scale;
+            if (Math.Abs(diff) > 0.003f) { it.Scale += diff * 0.38f; dirty = true; }
+            else if (it.Scale != target) { it.Scale = target; dirty = true; }
+            if (it.BounceStart != DateTime.MinValue)
+            {
+                if ((DateTime.Now - it.BounceStart).TotalSeconds > 1.0) it.BounceStart = DateTime.MinValue;
+                dirty = true;
+            }
+        }
+        if (dragging) dirty = true;
+        if (dirty) { DoLayout(); Render(); dirty = false; }
+    }
+
+    // =============== rysowanie ===============
+    void Render()
+    {
+        using (var g = Graphics.FromImage(bm))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            // panel z cieniem
+            var pr = MapRect(panelU0, EdgeGap, panelU1, PanelV1);
+            float rad = Math.Min(D(18), Math.Min(pr.Width, pr.Height) / 2f);
+            for (int i = 5; i >= 1; i--)
+            {
+                var sr = RectangleF.Inflate(pr, i * 2, i * 2);
+                using var sp = Icons.Round(sr, rad + i * 2);
+                using var sb = new SolidBrush(Color.FromArgb(10, 0, 0, 0));
+                g.FillPath(sb, sp);
+            }
+            using (var path = Icons.Round(pr, rad))
+            {
+                using var fill = new LinearGradientBrush(pr, Color.FromArgb(205, 58, 62, 76), Color.FromArgb(205, 26, 28, 36), Horiz ? 90f : 0f);
+                g.FillPath(fill, path);
+                using var pen = new Pen(Color.FromArgb(95, 255, 255, 255), 1.2f);
+                g.DrawPath(pen, path);
+            }
+
+            // ikony
+            for (int i = 0; i < Items.Count; i++)
+            {
+                if (dragging && i == dragIdx) continue;
+                DrawItem(g, Items[i], 1f, 0f);
+            }
+
+            // podpis
+            if (!dragging && hoverIdx >= 0 && hoverIdx < Items.Count && !Items[hoverIdx].IsSep && !menuOpen)
+            {
+                var it = Items[hoverIdx];
+                string t = it.Name + (it.Running ? "  ●" : "");
+                DrawLabel(g, t, (it.U0 + it.U1) / 2f, it.Base + it.Size + D(8) + Bounce(it));
+            }
+
+            // przeciągana ikona
+            if (dragging && dragIdx >= 0 && dragIdx < Items.Count)
+            {
+                var it = Items[dragIdx];
+                float size = it.IsSep ? S : S * 1.12f;
+                float vc = Math.Max(EdgeGap + Pad + S / 2f, dragV);
+                var rc = MapRect(dragU - size / 2, vc - size / 2, dragU + size / 2, vc + size / 2);
+                DrawItemAt(g, it, rc, removing ? 0.45f : 0.92f);
+                if (removing) DrawLabel(g, "Puść, aby usunąć z docka", dragU, vc + size / 2 + D(8));
+            }
+        }
+        Push();
+    }
+
+    float Bounce(Item it)
+    {
+        if (it.BounceStart == DateTime.MinValue) return 0;
+        double t = (DateTime.Now - it.BounceStart).TotalSeconds;
+        if (t > 1.0) return 0;
+        return (float)(S * 0.3 * Math.Abs(Math.Sin(t * Math.PI * 3)) * (1 - t));
+    }
+
+    void DrawItem(Graphics g, Item it, float alpha, float dv)
+    {
+        float v0 = it.Base + Bounce(it) + dv;
+        if (it.IsSep)
+        {
+            float c = (it.U0 + it.U1) / 2f;
+            using var pen = new Pen(Color.FromArgb(90, 255, 255, 255), 1.5f);
+            g.DrawLine(pen, MapPt(c, it.Base + S * 0.1f), MapPt(c, it.Base + S * 0.9f));
+            return;
+        }
+        var rc = MapRect(it.U0, v0, it.U1, v0 + it.Size);
+        DrawItemAt(g, it, rc, alpha);
+        if (it.Running)
+        {
+            var p = MapPt((it.U0 + it.U1) / 2f, EdgeGap + D(5));
+            float r = Math.Max(2f, D(2) + 0.5f);
+            using var br = new SolidBrush(Color.FromArgb(235, 230, 235, 245));
+            g.FillEllipse(br, p.X - r, p.Y - r, 2 * r, 2 * r);
+        }
+    }
+
+    void DrawItemAt(Graphics g, Item it, RectangleF rc, float alpha)
+    {
+        if (it.IsSep)
+        {
+            var c = new PointF(rc.X + rc.Width / 2, rc.Y + rc.Height / 2);
+            using var pen = new Pen(Color.FromArgb((int)(120 * alpha), 255, 255, 255), 2f);
+            if (Horiz) g.DrawLine(pen, c.X, rc.Y, c.X, rc.Bottom); else g.DrawLine(pen, rc.X, c.Y, rc.Right, c.Y);
+            return;
+        }
+        if (it.Img == null) return;
+        if (alpha >= 0.99f) { g.DrawImage(it.Img, rc); return; }
+        var cm = new ColorMatrix { Matrix33 = alpha };
+        using var ia = new ImageAttributes();
+        ia.SetColorMatrix(cm);
+        g.DrawImage(it.Img, Rectangle.Round(rc), 0, 0, it.Img.Width, it.Img.Height, GraphicsUnit.Pixel, ia);
+    }
+
+    void DrawLabel(Graphics g, string text, float u, float vTop)
+    {
+        using var f = new Font("Segoe UI", 10f * Dpi * 0.9f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var sz = g.MeasureString(text, f);
+        float w = sz.Width + D(18), h = sz.Height + D(8);
+        PointF c = Horiz ? MapPt(u, vTop + h / 2f) : MapPt(u, vTop + w / 2f);
+        var r = new RectangleF(c.X - w / 2, c.Y - h / 2, w, h);
+        if (r.X < 2) r.X = 2; if (r.Right > W - 2) r.X = W - 2 - w;
+        if (r.Y < 2) r.Y = 2; if (r.Bottom > H - 2) r.Y = H - 2 - h;
+        using var p = Icons.Round(r, h / 2f);
+        using var br = new SolidBrush(Color.FromArgb(235, 22, 24, 32));
+        g.FillPath(br, p);
+        using var pen = new Pen(Color.FromArgb(70, 255, 255, 255), 1f);
+        g.DrawPath(pen, p);
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+        g.DrawString(text, f, Brushes.White, r, sf);
+    }
+
+    unsafe void Push()
+    {
+        if (dib == IntPtr.Zero || dibW != W || dibH != H)
+        {
+            if (dib != IntPtr.Zero) { SelectObject(memDC, oldObj); DeleteObject(dib); }
+            if (memDC == IntPtr.Zero) memDC = CreateCompatibleDC(IntPtr.Zero);
+            var bi = new BITMAPINFOHEADER { biSize = Marshal.SizeOf<BITMAPINFOHEADER>(), biWidth = W, biHeight = -H, biPlanes = 1, biBitCount = 32 };
+            dib = CreateDIBSection(memDC, ref bi, 0, out dibBits, IntPtr.Zero, 0);
+            oldObj = SelectObject(memDC, dib);
+            dibW = W; dibH = H;
+        }
+        var bd = bm.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        Buffer.MemoryCopy((void*)bd.Scan0, (void*)dibBits, (long)W * H * 4, (long)W * H * 4);
+        bm.UnlockBits(bd);
+
+        var scr = GetDC(IntPtr.Zero);
+        var dst = new POINT { x = winX, y = winY };
+        var size = new SIZE { cx = W, cy = H };
+        var src = new POINT { x = 0, y = 0 };
+        var bf = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+        UpdateLayeredWindow(Handle, scr, ref dst, ref size, memDC, ref src, 0, ref bf, ULW_ALPHA);
+        ReleaseDC(IntPtr.Zero, scr);
+    }
+
+    // =============== ikony i procesy ===============
+    void ReloadIcons()
+    {
+        foreach (var it in Items) { it.Img?.Dispose(); it.Img = it.IsSep ? null : Icons.Make(it); }
+        dirty = true;
+    }
+
+    void PollRunning()
+    {
+        try
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in Process.GetProcesses()) { try { names.Add(p.ProcessName); } catch { } p.Dispose(); }
+            foreach (var it in Items)
+            {
+                bool r = (it.Kind == "app" || it.Kind == "file") && it.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                         && names.Contains(System.IO.Path.GetFileNameWithoutExtension(it.Path));
+                if (r != it.Running) { it.Running = r; dirty = true; }
+            }
+        }
+        catch { }
+    }
+
+    void Launch(Item it)
+    {
+        try
+        {
+            it.BounceStart = DateTime.Now;
+            dirty = true;
+            switch (it.Kind)
+            {
+                case "folder":
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{it.Path}\"") { UseShellExecute = true });
+                    break;
+                case "url":
+                    Process.Start(new ProcessStartInfo(it.Path) { UseShellExecute = true });
+                    break;
+                default:
+                    if (it.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && TryFocus(it.Path)) break;
+                    var psi = new ProcessStartInfo(it.Path) { UseShellExecute = true, Arguments = it.Args ?? "" };
+                    var dir = System.IO.Path.GetDirectoryName(it.Path);
+                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) psi.WorkingDirectory = dir;
+                    Process.Start(psi);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Nie udało się uruchomić:\n" + it.Path + "\n\n" + ex.Message, "MrPrompt Dock");
+        }
+    }
+
+    static bool TryFocus(string exe)
+    {
+        try
+        {
+            foreach (var p in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(exe)))
+            {
+                var h = p.MainWindowHandle;
+                if (h != IntPtr.Zero)
+                {
+                    if (IsIconic(h)) ShowWindow(h, 9);
+                    SetForegroundWindow(h);
+                    return true;
+                }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    static void OpenFolder(string path)
+    {
+        try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true }); } catch { }
+    }
+
+    // =============== mysz ===============
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        var uv = ToUV(e.Location);
+        int idx = HitItem(uv.X, uv.Y);
+        if (e.Button == MouseButtons.Right) { ShowMenu(idx); return; }
+        if (e.Button != MouseButtons.Left) return;
+        pressScreen = Cursor.Position;
+        if (idx >= 0) pressIdx = idx;
+        else if (OnPanel(uv.X, uv.Y))
+        {
+            bgPress = true;
+            bgPressMain = Horiz ? pressScreen.X : pressScreen.Y;
+            bgPressOffset = cfg.Offset;
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (e.Button != MouseButtons.Left) return;
+        var cp = Cursor.Position;
+        double dist = Math.Sqrt(Math.Pow(cp.X - pressScreen.X, 2) + Math.Pow(cp.Y - pressScreen.Y, 2));
+        if (pressIdx >= 0 && !dragging && dist > D(7))
+        {
+            dragging = true; dragIdx = pressIdx; Capture = true;
+            foreach (var it in Items) it.Scale = 1f;
+        }
+        if (dragging)
+        {
+            var uv = ToUV(e.Location);
+            dragU = uv.X; dragV = uv.Y;
+            removing = uv.Y > PanelV1 + D(55);
+            dirty = true;
+        }
+        else if (bgPress && dist > D(5))
+        {
+            bgDragging = true; Capture = true;
+            MoveDock(cp);
+        }
+    }
+
+    void MoveDock(Point cp)
+    {
+        var scr = Screen.FromPoint(cp);
+        var wa = scr.WorkingArea;
+        int dL = cp.X - wa.Left, dR = wa.Right - cp.X, dT = cp.Y - wa.Top, dB = wa.Bottom - cp.Y;
+        int m = Math.Min(Math.Min(dL, dR), Math.Min(dT, dB));
+        string edge = m == dB ? "bottom" : m == dT ? "top" : m == dL ? "left" : "right";
+        bool changed = edge != cfg.Edge || scr.DeviceName != cfg.ScreenName;
+        cfg.Edge = edge; cfg.ScreenName = scr.DeviceName;
+        int main = Horiz ? cp.X : cp.Y;
+        if (changed)
+        {
+            int center = Horiz ? wa.Left + wa.Width / 2 : wa.Top + wa.Height / 2;
+            cfg.Offset = main - center;
+            bgPressMain = main; bgPressOffset = cfg.Offset;
+        }
+        else cfg.Offset = bgPressOffset + (main - bgPressMain);
+        Reflow();
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left) return;
+        try
+        {
+            if (dragging)
+            {
+                var item = Items[dragIdx];
+                if (removing) Items.Remove(item);
+                else
+                {
+                    Items.Remove(item);
+                    Items.Insert(Math.Max(0, Math.Min(Items.Count, dropIdx)), item);
+                }
+                cfg.Save();
+                dragging = false; dragIdx = -1; removing = false;
+                Reflow();
+            }
+            else if (bgDragging) { cfg.Save(); }
+            else if (pressIdx >= 0)
+            {
+                var uv = ToUV(e.Location);
+                int idx = HitItem(uv.X, uv.Y);
+                if (idx == pressIdx && !Items[idx].IsSep) Launch(Items[idx]);
+            }
+        }
+        finally
+        {
+            pressIdx = -1; bgPress = false; bgDragging = false; dragging = false; Capture = false; dirty = true;
+        }
+    }
+
+    // =============== przeciąganie plików z Eksploratora ===============
+    protected override void OnDragEnter(DragEventArgs e)
+    {
+        e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+    }
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        var pt = PointToClient(new Point(e.X, e.Y));
+        var uv = ToUV(pt);
+        int at = Items.Count(i => (i.U0 + i.U1) / 2f < uv.X);
+        foreach (var f in files) { AddPath(f, at); at++; }
+    }
+
+    void AddPath(string p, int at)
+    {
+        var it = new Item { Path = p, Name = System.IO.Path.GetFileNameWithoutExtension(p.TrimEnd('\\', '/')) };
+        if (Directory.Exists(p)) { it.Kind = "folder"; it.Name = new DirectoryInfo(p).Name; }
+        else if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) it.Kind = "app";
+        else it.Kind = "file";
+        InsertItem(it, at);
+    }
+
+    void InsertItem(Item it, int at)
+    {
+        if (at < 0 || at > Items.Count) at = Items.Count;
+        it.Img = it.IsSep ? null : Icons.Make(it);
+        Items.Insert(at, it);
+        cfg.Save(); Reflow();
+        PollRunning();
+    }
+
+    // =============== menu ===============
+    void ShowMenu(int idx)
+    {
+        var m = new ContextMenuStrip { ShowImageMargin = false };
+        m.Opened += (_, _) => { menuOpen = true; hoverIdx = -1; dirty = true; };
+        m.Closed += (_, _) => { menuOpen = false; dirty = true; };
+        if (idx >= 0)
+        {
+            var it = Items[idx];
+            if (!it.IsSep)
+            {
+                var open = m.Items.Add("Otwórz", null, (_, _) => Launch(it));
+                open.Font = new Font(open.Font, FontStyle.Bold);
+                if (!string.IsNullOrEmpty(it.Folder) && Directory.Exists(it.Folder))
+                    m.Items.Add("Otwórz folder projektu", null, (_, _) => OpenFolder(it.Folder));
+                if (it.Kind == "app" || it.Kind == "file")
+                    m.Items.Add("Pokaż plik w Eksploratorze", null, (_, _) =>
+                    {
+                        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{it.Path}\"") { UseShellExecute = true }); } catch { }
+                    });
+                m.Items.Add("-");
+                m.Items.Add("Edytuj…", null, (_, _) => EditItem(it));
+                m.Items.Add("Zmień ikonę…", null, (_, _) => ChangeIcon(it));
+                if (!string.IsNullOrEmpty(it.Icon)) m.Items.Add("Przywróć ikonę domyślną", null, (_, _) => { it.Icon = ""; ReloadIcons(); cfg.Save(); });
+            }
+            m.Items.Add(it.IsSep ? "Usuń odstęp" : "Usuń z docka", null, (_, _) => { Items.Remove(it); cfg.Save(); Reflow(); });
+            m.Items.Add("-");
+        }
+        m.Items.Add("Dodaj aplikację lub plik…", null, (_, _) => AddApp(idx >= 0 ? idx + 1 : -1));
+        m.Items.Add("Dodaj folder…", null, (_, _) => AddFolder(idx >= 0 ? idx + 1 : -1));
+        m.Items.Add("Dodaj adres www…", null, (_, _) => AddUrl(idx >= 0 ? idx + 1 : -1));
+        m.Items.Add("Dodaj odstęp", null, (_, _) => InsertItem(new Item { Kind = "sep" }, idx >= 0 ? idx + 1 : -1));
+        m.Items.Add("-");
+
+        var pos = new ToolStripMenuItem("Pozycja na ekranie");
+        foreach (var (key, label) in new[] { ("bottom", "Dół"), ("top", "Góra"), ("left", "Lewo"), ("right", "Prawo") })
+        {
+            var mi = new ToolStripMenuItem(label) { Checked = cfg.Edge == key };
+            mi.Click += (_, _) => { cfg.Edge = key; cfg.Offset = 0; cfg.Save(); Reflow(); };
+            pos.DropDownItems.Add(mi);
+        }
+        pos.DropDownItems.Add("-");
+        pos.DropDownItems.Add("Wyśrodkuj", null, (_, _) => { cfg.Offset = 0; cfg.Save(); Reflow(); });
+        pos.DropDownItems.Add(new ToolStripMenuItem("Wskazówka: przeciągnij tło docka") { Enabled = false });
+        m.Items.Add(pos);
+
+        var size = new ToolStripMenuItem("Rozmiar ikon");
+        foreach (var (px, label) in new[] { (40, "Mały"), (56, "Średni"), (72, "Duży"), (92, "Bardzo duży") })
+        {
+            var mi = new ToolStripMenuItem(label) { Checked = cfg.IconSize == px };
+            mi.Click += (_, _) => { cfg.IconSize = px; cfg.Save(); Reflow(); };
+            size.DropDownItems.Add(mi);
+        }
+        m.Items.Add(size);
+
+        var zoom = new ToolStripMenuItem("Powiększanie po najechaniu") { Checked = cfg.Zoom };
+        zoom.Click += (_, _) => { cfg.Zoom = !cfg.Zoom; cfg.Save(); Reflow(); };
+        m.Items.Add(zoom);
+        var top = new ToolStripMenuItem("Zawsze na wierzchu") { Checked = cfg.Topmost };
+        top.Click += (_, _) => { cfg.Topmost = !cfg.Topmost; TopMost = cfg.Topmost; cfg.Save(); };
+        m.Items.Add(top);
+        var auto = new ToolStripMenuItem("Uruchamiaj razem z Windows") { Checked = IsAutostart() };
+        auto.Click += (_, _) => SetAutostart(!IsAutostart());
+        m.Items.Add(auto);
+        m.Items.Add("-");
+        m.Items.Add("Przywróć listę domyślną…", null, (_, _) =>
+        {
+            if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (aplikacje i foldery MrPrompt)?", "MrPrompt Dock", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            Items.Clear(); Items.AddRange(Config.Seed()); ReloadIcons(); cfg.Save(); Reflow(); PollRunning();
+        });
+        m.Items.Add("Zamknij dok", null, (_, _) => Close());
+        m.Show(Cursor.Position);
+    }
+
+    void EditItem(Item it)
+    {
+        using var f = new EditForm(it, false);
+        if (f.ShowDialog() == DialogResult.OK) { ReloadIcons(); cfg.Save(); Reflow(); PollRunning(); }
+    }
+
+    void ChangeIcon(Item it)
+    {
+        using var d = new OpenFileDialog { Filter = "Obrazy i ikony|*.png;*.ico;*.jpg;*.jpeg;*.bmp|Wszystkie pliki|*.*" };
+        if (d.ShowDialog() != DialogResult.OK) return;
+        it.Icon = d.FileName; ReloadIcons(); cfg.Save();
+    }
+
+    void AddApp(int at)
+    {
+        using var d = new OpenFileDialog { Filter = "Programy i pliki|*.exe;*.bat;*.cmd;*.lnk|Wszystkie pliki|*.*", Title = "Wybierz aplikację lub plik" };
+        if (d.ShowDialog() == DialogResult.OK) AddPath(d.FileName, at);
+    }
+    void AddFolder(int at)
+    {
+        using var d = new FolderBrowserDialog { Description = "Wybierz folder" };
+        if (d.ShowDialog() == DialogResult.OK) AddPath(d.SelectedPath, at);
+    }
+    void AddUrl(int at)
+    {
+        var it = new Item { Kind = "url", Path = "https://" };
+        using var f = new EditForm(it, true);
+        if (f.ShowDialog() == DialogResult.OK) InsertItem(it, at);
+    }
+
+    // =============== autostart ===============
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static bool IsAutostart()
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("MrPromptDock") != null; } catch { return false; }
+    }
+    static void SetAutostart(bool on)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (on) k.SetValue("MrPromptDock", "\"" + Environment.ProcessPath + "\""); else k.DeleteValue("MrPromptDock", false);
+        }
+        catch { }
+    }
+}
