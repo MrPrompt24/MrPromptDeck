@@ -24,61 +24,163 @@ class SearchForm : Form
     }
 
     readonly DeskHost host;
-    readonly TextBox box = new() { BorderStyle = BorderStyle.FixedSingle };
-    readonly BufferedListView lv = new() { View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.None, MultiSelect = false, BorderStyle = BorderStyle.None };
-    readonly Label status = new() { ForeColor = Theme.Dim };
+    readonly Action<int> openHelp;
+    readonly SearchPill pill = new();
+    TextBox box => pill.Box;
+    readonly AppleButton goBtn = new() { Text = "Szukaj" };
+    readonly AppleButton openBtn = new() { Text = "Otwórz" };
+    readonly AppleButton showBtn = new() { Text = "Pokaż w Eksploratorze", Primary = false };
+    readonly ListBox lb = new() { DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 52, BorderStyle = BorderStyle.None, IntegralHeight = false };
+    readonly Panel empty = new();
+    string emptyMsg = "";
+    void SetEmpty(string t) { emptyMsg = t; empty.Invalidate(); }
+    readonly Label scope = new() { ForeColor = Theme.Dim, AutoSize = false };
+    readonly LinkLabel helpLink = new() { Text = "Jak to działa? Pomoc", AutoSize = false, TextAlign = ContentAlignment.MiddleRight, LinkColor = Theme.LinkColor, ActiveLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline };
+    readonly Label status = new() { ForeColor = Theme.Dim, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
     readonly ImageList icons = new() { ImageSize = new Size(16, 16), ColorDepth = ColorDepth.Depth32Bit };
     readonly Dictionary<string, int> iconIdx = new();
-    readonly System.Windows.Forms.Timer deb = new() { Interval = 160 };
-    int version;
+    readonly System.Windows.Forms.Timer deb = new() { Interval = 220 };
+    int version, hoverIdx = -1;
+    string lastQuery = "";
 
-    public SearchForm(DeskHost h)
+    public SearchForm(DeskHost h, Action<int> openHelp = null)
     {
-        host = h;
+        host = h; this.openHelp = openHelp;
         Text = "Szukaj na pulpitach – " + Brand.Product;
         Icon = Brand.AppIcon();
-        Font = new Font("Segoe UI", 10.5f);
+        Font = new Font("Segoe UI", 10f);
         BackColor = Theme.Bg; ForeColor = Theme.Fg;
-        FormBorderStyle = FormBorderStyle.SizableToolWindow; ShowInTaskbar = false; TopMost = true;
+        FormBorderStyle = FormBorderStyle.Sizable; ShowInTaskbar = true; TopMost = true; MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(680, 440); MinimumSize = new Size(480, 300);
+        ClientSize = new Size(740, 560); MinimumSize = new Size(560, 420);
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + Math.Max(40, wa.Height / 6));
+        Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + Math.Max(30, wa.Height / 8));
         KeyPreview = true;
 
-        box.Dock = DockStyle.Top; box.Font = new Font("Segoe UI", 14f); box.BackColor = Theme.Panel; box.ForeColor = Theme.Fg;
-        status.Dock = DockStyle.Bottom; status.Height = 26; status.Padding = new Padding(8, 4, 0, 0);
-        lv.Dock = DockStyle.Fill; lv.BackColor = Theme.Bg; lv.ForeColor = Theme.Fg; lv.SmallImageList = icons;
-        lv.Columns.Add("Nazwa", 280); lv.Columns.Add("Pulpit", 130); lv.Columns.Add("Gdzie", 240);
-        lv.HandleCreated += (_, _) => SetWindowTheme(lv.Handle, "Explorer", null);
-        Controls.Add(lv); Controls.Add(status); Controls.Add(box);
-        lv.BringToFront();
+        const int M = 22;
+        pill.SetBounds(M, 22, ClientSize.Width - 2 * M - 112, 48); pill.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        goBtn.SetBounds(ClientSize.Width - M - 100, 22, 100, 48); goBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        goBtn.Font = new Font("Segoe UI Semibold", 11.5f);
+        scope.SetBounds(M, 80, ClientSize.Width - 2 * M - 180, 22); scope.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        helpLink.SetBounds(ClientSize.Width - M - 180, 80, 180, 22); helpLink.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        helpLink.LinkClicked += (_, _) => this.openHelp?.Invoke(4);
+        lb.SetBounds(M - 6, 112, ClientSize.Width - 2 * M + 12, ClientSize.Height - 112 - 70); lb.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        lb.BackColor = Theme.Bg; lb.ForeColor = Theme.Fg;
+        empty.SetBounds(lb.Left, lb.Top, lb.Width, lb.Height); empty.Anchor = lb.Anchor; empty.BackColor = Theme.Bg;
+        empty.Paint += (_, e) =>
+        {
+            e.Graphics.Clear(Theme.Bg);
+            var parts = emptyMsg.Split(new[] { "\r\n\r\n" }, 2, StringSplitOptions.None);
+            using var f1 = new Font("Segoe UI Semibold", 15f);
+            using var f2 = new Font("Segoe UI", 10.5f);
+            var r1 = new Rectangle(14, 20, empty.Width - 28, 36);
+            TextRenderer.DrawText(e.Graphics, parts[0], f1, r1, Theme.Fg, TextFormatFlags.Left | TextFormatFlags.WordBreak);
+            if (parts.Length > 1) TextRenderer.DrawText(e.Graphics, parts[1].Replace("\r\n\r\n", "\r\n\r\n"), f2, new Rectangle(14, 64, empty.Width - 28, empty.Height - 70), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.WordBreak);
+        };
+        status.SetBounds(M, ClientSize.Height - 54, ClientSize.Width - 2 * M - 300, 40); status.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        openBtn.SetBounds(ClientSize.Width - M - 90, ClientSize.Height - 54, 90, 38); openBtn.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        showBtn.SetBounds(ClientSize.Width - M - 90 - 8 - 190, ClientSize.Height - 54, 190, 38); showBtn.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        Controls.AddRange(new Control[] { pill, goBtn, scope, helpLink, lb, empty, status, showBtn, openBtn });
+        empty.BringToFront();
+        ShowEmpty();
+
+        var n = host.Desks.Count;
+        scope.Text = $"Szukam we wszystkich pulpitach ({n}): nazwy plików, folderów i odnośników";
+
+        lb.DrawItem += DrawHit;
+        lb.MouseMove += (_, e) =>
+        {
+            int i = lb.IndexFromPoint(e.Location);
+            if (i != hoverIdx) { hoverIdx = i; lb.Invalidate(); }
+        };
+        lb.MouseLeave += (_, _) => { hoverIdx = -1; lb.Invalidate(); };
+        lb.SelectedIndexChanged += (_, _) => { bool on = Sel() != null; openBtn.Enabled = on; showBtn.Enabled = on && !(Sel()?.IsDesk ?? false); };
+        openBtn.Enabled = showBtn.Enabled = false;
 
         var cm = Theme.Menu();
         cm.Items.Add("Otwórz", null, (_, _) => OpenSel(false));
         cm.Items.Add("Pokaż w Eksploratorze", null, (_, _) => OpenSel(true));
         cm.Items.Add("Otwórz pulpit", null, (_, _) => { if (Sel()?.Desk is Desk d) host.OpenDesk(d); });
-        lv.ContextMenuStrip = cm;
+        lb.ContextMenuStrip = cm;
+        lb.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) { int i = lb.IndexFromPoint(e.Location); if (i >= 0) lb.SelectedIndex = i; } };
 
         deb.Tick += (_, _) => { deb.Stop(); _ = DoSearch(); };
         box.TextChanged += (_, _) => { deb.Stop(); deb.Start(); };
+        goBtn.Click += (_, _) => { deb.Stop(); _ = DoSearch(); box.Focus(); };
+        openBtn.Click += (_, _) => OpenSel(false);
+        showBtn.Click += (_, _) => OpenSel(true);
         box.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Down && lv.Items.Count > 0) { lv.Focus(); lv.Items[0].Selected = true; lv.Items[0].Focused = true; e.Handled = true; }
-            else if (e.KeyCode == Keys.Enter) { if (lv.Items.Count > 0 && lv.SelectedItems.Count == 0) lv.Items[0].Selected = true; OpenSel(e.Control); e.SuppressKeyPress = true; }
+            if (e.KeyCode == Keys.Down && lb.Items.Count > 0) { lb.Focus(); if (lb.SelectedIndex < 0) lb.SelectedIndex = 0; e.Handled = true; }
+            else if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                if (box.Text.Trim() != lastQuery || deb.Enabled) { deb.Stop(); _ = DoSearch(); }
+                else { if (lb.Items.Count > 0 && lb.SelectedIndex < 0) lb.SelectedIndex = 0; OpenSel(e.Control); }
+            }
         };
-        lv.KeyDown += (_, e) =>
+        lb.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter) { OpenSel(e.Control); e.Handled = true; }
-            else if (e.KeyCode == Keys.Up && lv.SelectedItems.Count > 0 && lv.SelectedItems[0].Index == 0) { box.Focus(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Up && lb.SelectedIndex == 0) { box.Focus(); e.Handled = true; }
         };
-        lv.DoubleClick += (_, _) => OpenSel(false);
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { Close(); e.Handled = true; } };
-        Shown += (_, _) => { Activate(); box.Focus(); status.Text = "Wpisz nazwę (lub jej część). Enter = otwórz · Ctrl+Enter = pokaż w Eksploratorze · Esc = zamknij"; };
+        lb.DoubleClick += (_, _) => OpenSel(false);
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape) { Close(); e.Handled = true; }
+            else if (e.KeyCode == Keys.F1) { this.openHelp?.Invoke(4); e.Handled = true; }
+        };
+        Shown += (_, _) => { Activate(); box.Focus(); };
         FormClosed += (_, _) => { deb.Dispose(); icons.Dispose(); };
     }
 
-    Hit Sel() => lv.SelectedItems.Count > 0 ? lv.SelectedItems[0].Tag as Hit : null;
+    void ShowEmpty()
+    {
+        SetEmpty(
+            "Znajdź plik, folder lub pulpit w kilka sekund.\r\n\r\n" +
+            "1.  Wpisz w polu u góry kawałek nazwy, np. „umowa” albo „faktura 2026”.\r\n" +
+            "2.  Wyniki pokazują się same; możesz też kliknąć „Szukaj” albo nacisnąć Enter.\r\n" +
+            "3.  Kliknij dwukrotnie wynik (albo „Otwórz”), aby go otworzyć.\r\n\r\n" +
+            "Wielkość liter i polskie znaki nie mają znaczenia („zdjecia” znajdzie „Zdjęcia”).\r\n" +
+            "Kilka słów oznacza, że w nazwie muszą być wszystkie.\r\n" +
+            "Ten skrót otwiera wyszukiwarkę z każdego miejsca: Ctrl + Alt + F.");
+        empty.Visible = true; lb.Visible = false; empty.BringToFront();
+        status.Text = "Gotowy do szukania.";
+    }
+
+    void DrawHit(object sender, DrawItemEventArgs e)
+    {
+        var g = e.Graphics;
+        g.FillRectangle(new SolidBrush(Theme.Bg), e.Bounds);
+        if (e.Index < 0 || e.Index >= lb.Items.Count) return;
+        var h = (Hit)lb.Items[e.Index];
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        var r = new RectangleF(e.Bounds.X + 6, e.Bounds.Y + 2, e.Bounds.Width - 12, e.Bounds.Height - 4);
+        bool sel = (e.State & DrawItemState.Selected) != 0;
+        if (sel || e.Index == hoverIdx)
+        {
+            using var p = Icons.Round(r, 10);
+            using var br = new SolidBrush(sel ? Color.FromArgb(120, 99, 102, 241) : Color.FromArgb(60, 70, 74, 100));
+            g.FillPath(br, p);
+        }
+        // kafelka z ikoną
+        var tile = new RectangleF(r.X + 10, r.Y + (r.Height - 34) / 2, 34, 34);
+        using (var p = Icons.Round(tile, 8)) { using var br = new SolidBrush(Color.FromArgb(46, 50, 66)); g.FillPath(br, p); }
+        int ix = Icon_(h);
+        if (ix >= 0 && ix < icons.Images.Count) g.DrawImage(icons.Images[ix], tile.X + 9, tile.Y + 9, 16, 16);
+        float tx = tile.Right + 12, tw = r.Right - tx - 10;
+        using var f1 = new Font("Segoe UI Semibold", 11f);
+        using var f2 = new Font("Segoe UI", 9f);
+        var sf = new StringFormat { Trimming = StringTrimming.EllipsisPath, FormatFlags = StringFormatFlags.NoWrap };
+        var c1 = h.Missing ? Color.FromArgb(240, 130, 130) : Theme.Fg;
+        using (var b1 = new SolidBrush(c1)) g.DrawString(h.Name, f1, b1, new RectangleF(tx, r.Y + 6, tw, 22), new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
+        string sub = (h.IsDesk ? "Pulpit" : "Pulpit: " + (h.Desk?.Name ?? "")) + (string.IsNullOrEmpty(h.Where) || h.IsDesk ? "" : "   ·   " + h.Where);
+        if (h.Missing) sub = "Odnośnik prowadzi donikąd (plik został przeniesiony lub usunięty)";
+        using (var b2 = new SolidBrush(Theme.Dim)) g.DrawString(sub, f2, b2, new RectangleF(tx, r.Y + 28, tw, 18), sf);
+    }
+
+    Hit Sel() => lb.SelectedItem as Hit;
 
     void OpenSel(bool inExplorer)
     {
@@ -141,25 +243,30 @@ class SearchForm : Form
     async Task DoSearch()
     {
         var q = box.Text.Trim();
+        lastQuery = q;
         int my = ++version;
-        if (q.Length == 0) { lv.Items.Clear(); status.Text = "Wpisz nazwę (lub jej część)."; return; }
+        if (q.Length == 0) { lb.Items.Clear(); ShowEmpty(); return; }
         var terms = q.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         status.Text = "Szukam…";
         List<Hit> hits;
         try { hits = await Task.Run(() => Find(host, terms, my, () => version)); } catch { return; }
         if (my != version || IsDisposed) return;
-        lv.BeginUpdate();
-        lv.Items.Clear();
-        foreach (var h in hits)
+        lb.BeginUpdate();
+        lb.Items.Clear();
+        foreach (var h in hits) lb.Items.Add(h);
+        lb.EndUpdate();
+        if (hits.Count == 0)
         {
-            var it = new ListViewItem(h.Name) { Tag = h, ImageIndex = Icon_(h) };
-            if (h.Missing) it.ForeColor = Color.FromArgb(240, 120, 120);
-            it.SubItems.Add(h.Desk?.Name ?? ""); it.SubItems.Add(h.Where);
-            lv.Items.Add(it);
+            SetEmpty($"Nic nie znaleziono dla „{q}”.\r\n\r\nSprawdź pisownię albo wpisz krótszy fragment nazwy.\r\nPamiętaj: szukam w nazwach plików i folderów, nie w ich zawartości.");
+            empty.Visible = true; lb.Visible = false; empty.BringToFront();
+            status.Text = "Brak wyników.";
         }
-        lv.EndUpdate();
-        status.Text = hits.Count == 0 ? "Nic nie znaleziono." : hits.Count >= 200 ? "Pierwsze 200 wyników — doprecyzuj szukaną nazwę." : $"Znaleziono: {hits.Count}";
-        if (lv.Items.Count > 0) { lv.Items[0].Selected = true; }
+        else
+        {
+            empty.Visible = false; lb.Visible = true;
+            status.Text = hits.Count >= 200 ? "Pierwsze 200 wyników. Wpisz dokładniejszą nazwę, aby zawęzić." : $"Znaleziono: {hits.Count}.  Enter lub dwuklik otwiera, Ctrl+Enter pokazuje w Eksploratorze.";
+            lb.SelectedIndex = 0;
+        }
     }
 
     int Icon_(Hit h)

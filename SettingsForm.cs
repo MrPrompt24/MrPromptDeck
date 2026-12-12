@@ -19,6 +19,7 @@ class SettingsForm : Form
     readonly ComboBox screens = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     readonly CheckBox topmost = new(), zoom = new(), auto = new();
     readonly ComboBox size = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    readonly ComboBox labels = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     readonly ListBox deskList = new() { IntegralHeight = false };
     readonly TextBox rootBox = new() { ReadOnly = true };
     readonly ListBox ruleList = new() { IntegralHeight = false };
@@ -39,9 +40,9 @@ class SettingsForm : Form
         TopMost = true;
         Icon = Brand.AppIcon();
         Font = new Font("Segoe UI", 9.5f);
-        ClientSize = new Size(500, 640);
+        ClientSize = new Size(500, 700);
 
-        tabs.Left = 8; tabs.Top = 8; tabs.Width = 484; tabs.Height = 580;
+        tabs.Left = 8; tabs.Top = 8; tabs.Width = 484; tabs.Height = 640;
         var pDock = new TabPage("Dok"); var pDesks = new TabPage("Pulpity"); var pAuto = new TabPage("Automatyka"); var pBack = new TabPage("Kopia"); var pAbout = new TabPage("O programie");
         tabs.TabPages.AddRange(new[] { pDock, pDesks, pAuto, pBack, pAbout });
         Controls.Add(tabs);
@@ -52,7 +53,10 @@ class SettingsForm : Form
         BuildBackup(pBack);
         BuildAbout(pAbout);
 
-        var close = new Button { Text = "Gotowe", Left = 408, Top = 598, Width = 84, Height = 30 };
+        var help = new Button { Text = "Pomoc", Left = 8, Top = 658, Width = 84, Height = 30 };
+        help.Click += (_, _) => dock.OpenHelp();
+        Controls.Add(help);
+        var close = new Button { Text = "Gotowe", Left = 408, Top = 658, Width = 84, Height = 30 };
         close.Click += (_, _) => Close();
         Controls.Add(close); AcceptButton = close;
 
@@ -126,6 +130,12 @@ class SettingsForm : Form
         size.SelectedIndex = Math.Max(0, Array.FindIndex(Sizes, s => s.px == cfg.IconSize));
         size.SelectedIndexChanged += (_, _) => { if (!loading) dock.ApplySize(Sizes[size.SelectedIndex].px); };
         p.Controls.Add(size); y += 36;
+        p.Controls.Add(new Label { Text = "Podpisy ikon", Left = 12, Top = y + 4, Width = 100 });
+        labels.Left = 116; labels.Top = y; labels.Width = 340;
+        labels.Items.AddRange(new object[] { "Tylko po najechaniu myszą", "Zawsze widoczne pod ikonami" });
+        labels.SelectedIndex = cfg.Labels == "always" ? 1 : 0;
+        labels.SelectedIndexChanged += (_, _) => { if (!loading) dock.ApplyLabels(labels.SelectedIndex == 1 ? "always" : "hover"); };
+        p.Controls.Add(labels); y += 36;
         zoom.Text = "Powiększanie ikon po najechaniu myszą";
         zoom.Left = 12; zoom.Top = y; zoom.Width = 440; zoom.Checked = cfg.Zoom;
         zoom.CheckedChanged += (_, _) => { if (!loading) dock.ApplyZoom(zoom.Checked); };
@@ -386,11 +396,20 @@ class SettingsForm : Form
         Row("Hasło", Brand.Slogan);
         Row("Licencja", Brand.LicenseName + " (wolne oprogramowanie)");
         Row("Dane programu", Config.Dir);
+        void Link(string k, string url)
+        {
+            p.Controls.Add(new Label { Text = k, Left = 14, Top = y, Width = 110, ForeColor = Color.DimGray });
+            var ll = new LinkLabel { Text = url, Left = 128, Top = y, Width = 330, Height = 20 };
+            ll.LinkClicked += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { } };
+            p.Controls.Add(ll); y += 24;
+        }
+        Link("GitHub", Config.GitHubUrl);
+        Link("Strona", Config.SiteUrl);
 
         p.Controls.Add(new Label { Text = "Tekst licencji:", Left = 14, Top = y + 6, Width = 300 });
         var box = new TextBox
         {
-            Left = 14, Top = y + 30, Width = 444, Height = 240, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+            Left = 14, Top = y + 30, Width = 444, Height = 190, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
             Text = Brand.LicenseText(), BackColor = Color.White, Font = new Font("Consolas", 9f)
         };
         p.Controls.Add(box);
@@ -398,7 +417,7 @@ class SettingsForm : Form
         p.Controls.Add(new Label
         {
             Text = "MrPrompt Deck to otwarty projekt: możesz go używać, kopiować i zmieniać zgodnie z licencją MIT.",
-            Left = 14, Top = y + 278, Width = 444, Height = 40, ForeColor = Color.DimGray
+            Left = 14, Top = y + 228, Width = 444, Height = 40, ForeColor = Color.DimGray
         });
     }
 

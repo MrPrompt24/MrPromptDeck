@@ -20,6 +20,7 @@ static class Icons
                 case "url": return Globe();
                 case "settings": return Gear();
                 case "desks": return Desks();
+                case "brand": return (it.Path ?? "").Contains("github", StringComparison.OrdinalIgnoreCase) ? GitHub() : Site();
                 default:
                     if (File.Exists(it.Path)) return FromExe(it.Path);
                     if (Directory.Exists(it.Path)) return Folder(ParseColor(it.Color, Color.FromArgb(0xf5, 0xa6, 0x23)));
@@ -172,6 +173,67 @@ static class Icons
             using var bar = new SolidBrush(Color.FromArgb(i == 2 ? 255 : 160, 99, 102, 241));
             g.FillRectangle(bar, c.X + 12, c.Y + 12, c.Width - 24, 10);
         }
+        return bm;
+    }
+
+    // GitHub: ciemna kafelka z symbolem gałęzi (git), bez znaków towarowych
+    static Bitmap GitHub()
+    {
+        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Start(bm);
+        var r = new RectangleF(16, 16, 224, 224);
+        using (var p = Round(r, 52))
+        using (var br = new LinearGradientBrush(r, Color.FromArgb(0x3a, 0x40, 0x4c), Color.FromArgb(0x16, 0x19, 0x21), 90f)) g.FillPath(br, p);
+        using (var p = Round(new RectangleF(18, 18, 220, 220), 50))
+        using (var pen = new Pen(Color.FromArgb(70, 255, 255, 255), 3f)) g.DrawPath(pen, p);
+        using var line = new Pen(Color.FromArgb(245, 255, 255, 255), 14f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(line, 100, 80, 100, 178);                 // pień
+        g.DrawBezier(line, 100, 150, 100, 118, 160, 126, 160, 88);   // odnoga
+        using var fill = new SolidBrush(Color.FromArgb(0x16, 0x19, 0x21));
+        using var ring = new Pen(Color.White, 12f);
+        foreach (var (x, y) in new[] { (100f, 74f), (100f, 184f), (160f, 82f) })
+        {
+            g.FillEllipse(fill, x - 19, y - 19, 38, 38);
+            g.DrawEllipse(ring, x - 19, y - 19, 38, 38);
+        }
+        return bm;
+    }
+
+    // strona autora: kafelka w barwach marki z globusem
+    static Bitmap Site()
+    {
+        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Start(bm);
+        var r = new RectangleF(16, 16, 224, 224);
+        using (var p = Round(r, 52))
+        using (var br = new LinearGradientBrush(r, Color.FromArgb(99, 102, 241), Color.FromArgb(16, 185, 129), 45f)) g.FillPath(br, p);
+        using var pen = new Pen(Color.FromArgb(245, 255, 255, 255), 9f);
+        var gr = new RectangleF(56, 56, 144, 144);
+        g.DrawEllipse(pen, gr);
+        g.DrawEllipse(pen, 92, 56, 72, 144);
+        g.DrawLine(pen, 56, 128, 200, 128);
+        g.DrawArc(pen, 66, 82, 124, 90, 0, -180);
+        g.DrawArc(pen, 66, 92, 124, 90, 0, 180);
+        return bm;
+    }
+
+    // okrągłe logo w rogu docka: ikona programu na ciemnym kółku z cienką obwódką
+    public static Bitmap Logo()
+    {
+        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Start(bm);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        var r = new RectangleF(6, 6, N - 12, N - 12);
+        using (var br = new LinearGradientBrush(r, Color.FromArgb(0x2c, 0x30, 0x40), Color.FromArgb(0x12, 0x14, 0x1c), 90f)) g.FillEllipse(br, r);
+        try
+        {
+            using var ic = new Icon(Brand.AppIcon(), 128, 128);
+            using var b = ic.ToBitmap();
+            g.DrawImage(b, 40, 40, N - 80, N - 80);
+        }
+        catch { }
+        using var pen = new Pen(Color.FromArgb(200, 255, 255, 255), 8f);
+        g.DrawEllipse(pen, r);
         return bm;
     }
 

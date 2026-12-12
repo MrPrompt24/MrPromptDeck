@@ -70,6 +70,7 @@ public class Config
     public string ScreenName = "";
     public int IconSize = 56;
     public bool Zoom = true;
+    public string Labels = "hover";  // hover = nazwa po najechaniu | always = stały podpis pod ikoną
     public bool Topmost = true;
     public List<Item> Items = new();
     public string DesksRoot = "";
@@ -100,6 +101,9 @@ public class Config
     }
     static string FilePath => System.IO.Path.Combine(Dir, "dock.json");
 
+    public const string GitHubUrl = "https://github.com/MrPrompt24/";
+    public const string SiteUrl = "https://mrprompt.eu/";
+
     public const string PanelUrl = "http://centrumwymiany.localhost:8080/index.php";
 
     // porządki w zapisanej liście: stary skrót do start-panel.bat -> adres panelu; ikona Ustawień zawsze jest
@@ -122,6 +126,8 @@ public class Config
             ch = true;
         }
         foreach (var it in Items) if (it.Kind == "settings" && it.Name == "Ustawienia docka") { it.Name = "Ustawienia"; ch = true; }
+        if (EnsureBrand()) ch = true;
+        if (Labels != "always") Labels = "hover";
         if (string.IsNullOrWhiteSpace(DesksRoot))
         {
             DesksRoot = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pulpity");
@@ -134,6 +140,29 @@ public class Config
             ch = true;
         }
         if (ch) Save();
+    }
+
+    // Stałe ikony autora (GitHub i strona): zawsze są w doku, odseparowane od reszty, nie da się ich usunąć ani zmienić
+    public static List<Item> BrandItems() => new()
+    {
+        new Item { Kind = "brand", Name = "GitHub", Path = GitHubUrl },
+        new Item { Kind = "brand", Name = "MrPrompt.eu", Path = SiteUrl },
+    };
+
+    bool EnsureBrand()
+    {
+        bool ch = false, added = false;
+        foreach (var b in BrandItems())
+        {
+            var have = Items.Find(i => i.Kind == "brand" && string.Equals(i.Path, b.Path, StringComparison.OrdinalIgnoreCase));
+            if (have == null)
+            {
+                if (!added && Items.Count > 0 && Items[^1].Kind != "sep") Items.Add(new Item { Kind = "sep" });
+                Items.Add(b); added = true; ch = true;
+            }
+            else if (have.Name != b.Name || have.Icon != "" || have.Args != "") { have.Name = b.Name; have.Icon = ""; have.Args = ""; ch = true; }
+        }
+        return ch;
     }
 
     public static Config Load()
@@ -172,40 +201,17 @@ public class Config
         catch { }
     }
 
+    // Lista domyślna: bez żadnych aplikacji i folderów (te dodaje użytkownik albo wczytuje z kopii).
+    // Ikony GitHub i strony autora dokłada EnsureBrand() w Migrate().
     public static List<Item> Seed()
     {
-        var progs = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
-        var list = new List<Item>();
-        void App(string name, string rel, string folder)
+        var list = new List<Item>
         {
-            var p = System.IO.Path.Combine(progs, rel);
-            if (File.Exists(p)) list.Add(new Item { Kind = "app", Name = name, Path = p, Folder = Directory.Exists(folder) ? folder : "" });
-        }
-        App("MrPrompt Flow Studio", @"MrPrompt Flow Studio\MrPromptFlowStudio.exe", @"C:\MrPromptFlow");
-        App("MrPrompt Flow Business Studio", @"MrPromptFlowBusinessStudio\MrPromptFlowBusinessStudio.exe", @"C:\MrPromptFlowBusiness");
-        App("MrPrompt CMS Pro", @"MrPromptCmsPro\MrPromptCmsPro.exe", @"C:\MrPromptCMS_P");
-        App("MrPrompt CMS Lite", @"MrPromptCmsLite\MrPromptCmsLite.exe", @"C:\MrPromptCMS_L");
-        App("MrBookly Studio", @"MrBooklyStudio\MrBooklyStudio.exe", @"C:\MrBookly");
-        App("MrPrompt Notatnik", @"MrPrompt Notatnik\MrPromptNotatnik.exe", "");
-        if (list.Count > 0) list.Add(new Item { Kind = "sep" });
-        void Dir(string name, string path, string color)
-        {
-            if (Directory.Exists(path)) list.Add(new Item { Kind = "folder", Name = name, Path = path, Color = color });
-        }
-        Dir("Folder: Flow Studio", @"C:\MrPromptFlow", "#e0a030");
-        Dir("Folder: Flow Business", @"C:\MrPromptFlowBusiness", "#d9822b");
-        Dir("Folder: CMS Pro", @"C:\MrPromptCMS_P", "#4aa3df");
-        Dir("Folder: CMS Lite", @"C:\MrPromptCMS_L", "#5bc0a0");
-        Dir("Folder: MrBookly", @"C:\MrBookly", "#b06ad8");
-        if (Directory.Exists(@"C:\MrPromptCentrumWymiany"))
-        {
-            list.Add(new Item { Kind = "sep" });
-            Dir("Folder: Centrum wymiany", @"C:\MrPromptCentrumWymiany", "#4caf7a");
-            list.Add(new Item { Kind = "url", Name = "Panel Centrum wymiany", Path = PanelUrl });
-        }
+            new Item { Kind = "desks", Name = "Pulpity" },
+            new Item { Kind = "settings", Name = "Ustawienia" },
+        };
         list.Add(new Item { Kind = "sep" });
-        list.Add(new Item { Kind = "desks", Name = "Pulpity" });
-        list.Add(new Item { Kind = "settings", Name = "Ustawienia" });
+        list.AddRange(BrandItems());
         return list;
     }
 }

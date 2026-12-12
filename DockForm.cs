@@ -35,20 +35,27 @@ class DockForm : Form
     int D(int v) => (int)Math.Round(v * Dpi);
     int S => D(cfg.IconSize);
     int Pad => D(10);
-    int Gap => D(6);
+    bool LabelsOn => cfg.Labels == "always";
+    int Gap => LabelsOn && Horiz ? Math.Max(D(6), D(76) - S) : D(6);
+    int LB => LabelsOn && Horiz ? D(38) : 0;                       // pas na podpisy po stronie krawędzi (dok poziomy)
+    int LabW => D(172);                                            // szerokość podpisu obok ikony (dok pionowy)
+    int LV => LabelsOn && !Horiz ? D(8) + LabW : 0;
+    float LogoR => D(12);
     int SepW => D(16);
     int EdgeGap => D(8);
     float MaxZoom => cfg.Zoom ? 1.75f : 1f;
     bool Horiz => cfg.Edge == "bottom" || cfg.Edge == "top";
     int mainLen, crossLen, W, H, winX, winY;
     float panelU0, panelU1;
-    int PanelV1 => EdgeGap + S + 2 * Pad;
+    int PanelV1 => EdgeGap + S + 2 * Pad + LB + LV;
+    PointF LogoC => new(panelU0 - D(1), EdgeGap + D(14));
 
     // ---- stan interakcji ----
     int hoverIdx = -1;
     bool dirty = true, menuOpen;
     int pressIdx = -1; Point pressScreen; bool dragging; int dragIdx = -1; float dragU, dragV; int dropIdx; bool removing;
     bool bgPress, bgDragging; int bgPressMain, bgPressOffset;
+    bool logoHover, logoPress; Bitmap logoBmp;
     DeskPopup popup; DateTime desksHoverSince = DateTime.MinValue; bool popupSuppressed;
 
     // ---- warstwa z przezroczystością ----
@@ -105,6 +112,7 @@ class DockForm : Form
         tm.Items.Add("Szukaj na pulpitach…   Ctrl+Alt+F", null, (_, _) => OpenSearch());
         tm.Items.Add("Dodaj aplikację…", null, (_, _) => AddApp(-1));
         tm.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
+        tm.Items.Add("Pomoc…", null, (_, _) => OpenHelp());
         tm.Items.Add("-");
         tm.Items.Add("Zamknij", null, (_, _) => Close());
         tray.ContextMenuStrip = tm;
@@ -152,10 +160,18 @@ class DockForm : Form
         try { tray.ShowBalloonTip(5000, Brand.Product, text, ToolTipIcon.Info); } catch { }
     }
 
+    HelpForm helpForm;
+    internal void OpenHelp(int topic = 0)
+    {
+        if (helpForm != null && !helpForm.IsDisposed) { helpForm.ShowTopic(topic); return; }
+        helpForm = new HelpForm(topic);
+        helpForm.Show();
+    }
+
     internal void OpenSearch()
     {
         if (searchForm != null && !searchForm.IsDisposed) { searchForm.Activate(); return; }
-        searchForm = new SearchForm(host);
+        searchForm = new SearchForm(host, OpenHelp);
         searchForm.Show();
         searchForm.Activate();
     }
@@ -216,7 +232,7 @@ class DockForm : Form
         foreach (var it in Items) baseTotal += Wid(it, 1);
         baseTotal += Gap * Math.Max(0, Items.Count - 1);
         mainLen = Math.Max(D(320), (int)(baseTotal + 2 * Pad + S * 3.2f));
-        crossLen = EdgeGap + 2 * Pad + S + (int)Math.Max(S * (MaxZoom - 1), S * 0.45f) + (Horiz ? D(44) : D(230));
+        crossLen = EdgeGap + 2 * Pad + S + LB + LV + (int)Math.Max(S * (MaxZoom - 1), S * 0.45f) + (Horiz ? D(44) : D(230));
         W = Horiz ? mainLen : crossLen;
         H = Horiz ? crossLen : mainLen;
         var wa = Scr().WorkingArea;
@@ -279,7 +295,7 @@ class DockForm : Form
         panelU0 = u - Pad; panelU1 = u + total + Pad;
         foreach (var (it, w) in seq)
         {
-            if (it != null) { it.U0 = u; it.U1 = u + w; it.Size = it.IsSep ? S : w; it.Base = EdgeGap + Pad; }
+            if (it != null) { it.U0 = u; it.U1 = u + w; it.Size = it.IsSep ? S : w; it.Base = EdgeGap + Pad + LB; }
             u += w + Gap;
         }
     }
@@ -290,10 +306,12 @@ class DockForm : Form
         {
             if (dragging && i == dragIdx) continue;
             var it = Items[i];
-            if (u >= it.U0 - Gap / 2f && u <= it.U1 + Gap / 2f && v >= 0 && v <= it.Base + it.Size + D(4)) return i;
+            if (u >= it.U0 - Gap / 2f && u <= it.U1 + Gap / 2f && v >= 0 && v <= (LV > 0 && !it.IsSep ? PanelV1 : it.Base + it.Size + D(4))) return i;
         }
         return -1;
     }
+
+    bool OnLogo(float u, float v) { var c = LogoC; float dx = u - c.X, dy = v - c.Y; return dx * dx + dy * dy <= LogoR * LogoR * 1.2f; }
 
     bool OnPanel(float u, float v) => u >= panelU0 && u <= panelU1 && v >= EdgeGap - D(4) && v <= PanelV1 + D(4);
 
@@ -313,6 +331,11 @@ class DockForm : Form
             if (h != hoverIdx) { hoverIdx = h; dirty = true; }
         }
         else if (dragging) { hoverIdx = -1; }
+
+        {
+            bool lh = !dragging && !bgDragging && !menuOpen && cp.X >= winX && cp.Y >= winY && cp.X < winX + W && cp.Y < winY + H && OnLogo(uv.X, uv.Y);
+            if (lh != logoHover) { logoHover = lh; dirty = true; }
+        }
 
         DesksHover();
 
@@ -418,19 +441,34 @@ class DockForm : Form
                 g.DrawPath(pen, path);
             }
 
+            // logo MrPrompt Deck: w rogu, krawędź panelu przechodzi przez jego środek (nie zabiera miejsca ikonom)
+            if (logoBmp != null)
+            {
+                var lc = LogoC; float lr = LogoR * (logoHover ? 1.12f : 1f);
+                var lrc = MapRect(lc.X - lr, lc.Y - lr, lc.X + lr, lc.Y + lr);
+                g.DrawImage(logoBmp, lrc);
+            }
+
             // ikony
             for (int i = 0; i < Items.Count; i++)
             {
                 if (dragging && i == dragIdx) continue;
                 DrawItem(g, Items[i], 1f, 0f);
             }
+            if (LabelsOn) DrawStaticLabels(g);
 
-            // podpis
-            if (!dragging && hoverIdx >= 0 && hoverIdx < Items.Count && !Items[hoverIdx].IsSep && !menuOpen && popup == null)
+            // podpis po najechaniu (przy stałych podpisach tylko, gdy nazwa jest skrócona)
+            if (!dragging && hoverIdx >= 0 && hoverIdx < Items.Count && !Items[hoverIdx].IsSep && !menuOpen && popup == null
+                && (!LabelsOn || (Horiz && LabelTruncated(g, Items[hoverIdx]))))
             {
                 var it = Items[hoverIdx];
                 string t = it.Name + (it.Running ? "  ●" : "");
                 DrawLabel(g, t, (it.U0 + it.U1) / 2f, it.Base + it.Size + D(8) + Bounce(it));
+            }
+            else if (logoHover && !dragging && !menuOpen && popup == null)
+            {
+                var lc = LogoC;
+                DrawLabel(g, Brand.Product + " – o programie", lc.X + D(60), lc.Y + LogoR + D(10));
             }
 
             // przeciągana ikona
@@ -445,6 +483,52 @@ class DockForm : Form
             }
         }
         Push();
+    }
+
+    // ---- stałe podpisy pod (lub obok) ikon ----
+    Font LabelFont() => new Font("Segoe UI", 11.5f * Dpi, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    RectangleF LabelRect(Item it)
+    {
+        if (Horiz)
+        {
+            float cu = (it.U0 + it.U1) / 2f, w = S + Gap - D(2);
+            return MapRect(cu - w / 2, EdgeGap + D(6), cu + w / 2, EdgeGap + D(6) + D(28));
+        }
+        float v0 = it.Base + it.Size + D(8), v1 = PanelV1 - Pad;
+        float u0 = (it.U0 + it.U1) / 2f - Math.Max(D(14), S / 2f), u1 = (it.U0 + it.U1) / 2f + Math.Max(D(14), S / 2f);
+        return MapRect(u0, v0, u1, Math.Max(v0 + 1, v1));
+    }
+
+    bool LabelTruncated(Graphics g, Item it)
+    {
+        using var f = LabelFont();
+        var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter };
+        float w = Horiz ? S + Gap - D(2) : LabW, h = Horiz ? D(28) : S;
+        g.MeasureString(it.Name, f, new SizeF(w, h), sf, out int fit, out _);
+        return fit < it.Name.Length;
+    }
+
+    void DrawStaticLabels(Graphics g)
+    {
+        using var f = LabelFont();
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;   // ClearType na przezroczystym tle daje kolorowe obwódki
+        using var br = new SolidBrush(Color.FromArgb(235, 238, 244));
+        using var sh = new SolidBrush(Color.FromArgb(120, 0, 0, 0));
+        var sf = new StringFormat
+        {
+            Alignment = Horiz ? StringAlignment.Center : cfg.Edge == "right" ? StringAlignment.Far : StringAlignment.Near,
+            LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter
+        };
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var it = Items[i];
+            if (it.IsSep || (dragging && i == dragIdx) || string.IsNullOrEmpty(it.Name)) continue;
+            var r = LabelRect(it);
+            if (r.Width < D(20) || r.Height < D(10)) continue;
+            g.DrawString(it.Name, f, sh, new RectangleF(r.X + 1, r.Y + 1, r.Width, r.Height), sf);
+            g.DrawString(it.Name, f, br, r, sf);
+        }
     }
 
     float Bounce(Item it)
@@ -469,7 +553,7 @@ class DockForm : Form
         DrawItemAt(g, it, rc, alpha);
         if (it.Running)
         {
-            var p = MapPt((it.U0 + it.U1) / 2f, EdgeGap + D(5));
+            var p = MapPt((it.U0 + it.U1) / 2f, LB > 0 ? it.Base - D(5) : EdgeGap + D(5));
             float r = Math.Max(2f, D(2) + 0.5f);
             using var br = new SolidBrush(Color.FromArgb(235, 230, 235, 245));
             g.FillEllipse(br, p.X - r, p.Y - r, 2 * r, 2 * r);
@@ -539,6 +623,7 @@ class DockForm : Form
     void ReloadIcons()
     {
         foreach (var it in Items) { it.Img?.Dispose(); it.Img = it.IsSep ? null : Icons.Make(it); }
+        logoBmp ??= Icons.Logo();
         dirty = true;
     }
 
@@ -576,6 +661,7 @@ class DockForm : Form
                     popupSuppressed = false; ShowDesksPopup();
                     break;
                 case "url":
+                case "brand":
                     Process.Start(new ProcessStartInfo(it.Path) { UseShellExecute = true });
                     break;
                 default:
@@ -626,6 +712,7 @@ class DockForm : Form
         if (e.Button == MouseButtons.Right) { ShowMenu(idx); return; }
         if (e.Button != MouseButtons.Left) return;
         pressScreen = Cursor.Position;
+        if (idx < 0 && OnLogo(uv.X, uv.Y)) { logoPress = true; return; }
         if (idx >= 0) pressIdx = idx;
         else if (OnPanel(uv.X, uv.Y))
         {
@@ -650,7 +737,7 @@ class DockForm : Form
         {
             var uv = ToUV(e.Location);
             dragU = uv.X; dragV = uv.Y;
-            removing = uv.Y > PanelV1 + D(55) && Items[dragIdx].Kind != "settings" && Items[dragIdx].Kind != "desks";
+            removing = uv.Y > PanelV1 + D(55) && Items[dragIdx].Kind != "settings" && Items[dragIdx].Kind != "desks" && Items[dragIdx].Kind != "brand";
             dirty = true;
         }
         else if (bgPress && dist > D(5))
@@ -699,6 +786,7 @@ class DockForm : Form
                 dragging = false; dragIdx = -1; removing = false;
                 Reflow();
             }
+            else if (logoPress) { var uv0 = ToUV(e.Location); if (OnLogo(uv0.X, uv0.Y)) OpenSettings(4); }
             else if (bgDragging) { cfg.Save(); }
             else if (pressIdx >= 0)
             {
@@ -709,7 +797,7 @@ class DockForm : Form
         }
         finally
         {
-            pressIdx = -1; bgPress = false; bgDragging = false; dragging = false; Capture = false; dirty = true;
+            pressIdx = -1; logoPress = false; bgPress = false; bgDragging = false; dragging = false; Capture = false; dirty = true;
         }
     }
 
@@ -783,6 +871,13 @@ class DockForm : Form
                 o.Font = new Font(o.Font, FontStyle.Bold);
                 m.Items.Add("-");
             }
+            else if (it.Kind == "brand")
+            {
+                var o = m.Items.Add("Otwórz w przeglądarce", null, (_, _) => Launch(it));
+                o.Font = new Font(o.Font, FontStyle.Bold);
+                m.Items.Add(new ToolStripMenuItem("Ta ikona jest stała (nie można jej usunąć)") { Enabled = false });
+                m.Items.Add("-");
+            }
             else if (!it.IsSep)
             {
                 var open = m.Items.Add("Otwórz", null, (_, _) => Launch(it));
@@ -799,7 +894,7 @@ class DockForm : Form
                 m.Items.Add("Zmień ikonę…", null, (_, _) => ChangeIcon(it));
                 if (!string.IsNullOrEmpty(it.Icon)) m.Items.Add("Przywróć ikonę domyślną", null, (_, _) => { it.Icon = ""; ReloadIcons(); cfg.Save(); });
             }
-            if (it.Kind != "settings" && it.Kind != "desks")
+            if (it.Kind != "settings" && it.Kind != "desks" && it.Kind != "brand")
             {
                 m.Items.Add(it.IsSep ? "Usuń odstęp" : "Usuń z docka", null, (_, _) => { Items.Remove(it); cfg.Save(); Reflow(); });
                 m.Items.Add("-");
@@ -832,6 +927,15 @@ class DockForm : Form
         }
         m.Items.Add(size);
 
+        var labs = new ToolStripMenuItem("Podpisy ikon");
+        foreach (var (key, label) in new[] { ("hover", "Tylko po najechaniu myszą"), ("always", "Zawsze widoczne") })
+        {
+            var mi = new ToolStripMenuItem(label) { Checked = cfg.Labels == key };
+            mi.Click += (_, _) => ApplyLabels(key);
+            labs.DropDownItems.Add(mi);
+        }
+        m.Items.Add(labs);
+
         var zoom = new ToolStripMenuItem("Powiększanie po najechaniu") { Checked = cfg.Zoom };
         zoom.Click += (_, _) => { cfg.Zoom = !cfg.Zoom; cfg.Save(); Reflow(); };
         m.Items.Add(zoom);
@@ -844,9 +948,10 @@ class DockForm : Form
         m.Items.Add("-");
         m.Items.Add("Przywróć listę domyślną…", null, (_, _) =>
         {
-            if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (aplikacje i foldery MrPrompt)?", "MrPrompt Deck", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (tylko Pulpity, Ustawienia oraz stałe ikony GitHub i strony)? Twoje własne ikony znikną z paska.", "MrPrompt Deck", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             Items.Clear(); Items.AddRange(Config.Seed()); ReloadIcons(); cfg.Save(); Reflow(); PollRunning();
         });
+        m.Items.Add("Pomoc…", null, (_, _) => OpenHelp());
         m.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
         m.Items.Add("Zamknij", null, (_, _) => Close());
         m.Show(Cursor.Position);
@@ -874,6 +979,7 @@ class DockForm : Form
     internal void ApplyScreen(string name) { cfg.ScreenName = name; cfg.Offset = 0; cfg.Save(); Reflow(); }
     internal void ApplyTopmost(bool on) { cfg.Topmost = on; TopMost = on; cfg.Save(); }
     internal void ApplySize(int px) { cfg.IconSize = px; cfg.Save(); Reflow(); }
+    internal void ApplyLabels(string mode) { cfg.Labels = mode == "always" ? "always" : "hover"; cfg.Save(); Reflow(); }
     internal void ApplyZoom(bool on) { cfg.Zoom = on; cfg.Save(); Reflow(); }
     internal int OffsetLimit() { var wa = Scr().WorkingArea; return (Horiz ? wa.Width : wa.Height) / 2; }
     internal static bool Autostart { get => IsAutostart(); set => SetAutostart(value); }
