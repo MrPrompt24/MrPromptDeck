@@ -1,11 +1,14 @@
 <div align="center">
 
-# MrPrompt Dock
+# MrPrompt Deck
 
-Dok w stylu macOS dla Windows: ikony aplikacji i folderów projektów pod ręką, z powiększaniem, przeciąganiem i własnym ustawieniem pozycji.
-<br>A macOS-style dock for Windows: app and project-folder shortcuts with magnification, drag & drop and configurable placement.
+**Centrum Otwartych Innowacji**
+
+Dok w stylu macOS dla Windows oraz wirtualne pulpity do sprzątania prawdziwego pulpitu: ikony aplikacji i folderów pod ręką, a pliki z pulpitu Windows trafiają na nazwane pulpity bez kopiowania.
+<br>A macOS-style dock for Windows plus virtual desktops that clean up your real desktop: apps and project folders at hand, files moved (never copied) onto named desktops.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-6366f1)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 
@@ -33,15 +36,25 @@ Dok w stylu macOS dla Windows: ikony aplikacji i folderów projektów pod ręką
 - [Kontakt](#kontakt)
 
 ### O projekcie
-MrPrompt Dock to mała, samodzielna aplikacja Windows działająca jak launcher: półprzezroczysty pasek z ikonami, które uruchamiają zainstalowane programy i otwierają foldery projektów. Powstała dla osób, które mają kilka projektów w różnych miejscach na dysku i kilka zainstalowanych z nich aplikacji, a chcą mieć do wszystkiego jedno okienko niezależne od serwerów i przeglądarki.
+MrPrompt Deck to mała, samodzielna aplikacja Windows działająca jak launcher: półprzezroczysty pasek z ikonami, które uruchamiają zainstalowane programy i otwierają foldery projektów. Powstała dla osób, które mają kilka projektów w różnych miejscach na dysku i kilka zainstalowanych z nich aplikacji, a chcą mieć do wszystkiego jedno okienko niezależne od serwerów i przeglądarki.
 
 ### Funkcje
+- **Wirtualne pulpity**: dowolna liczba nazwanych pulpitów (Ustawienia → Pulpity). Najedź myszą na ikonę „Pulpity” w doku, a wysunie się lista; kliknięcie otwiera okno pulpitu (zmienny rozmiar, maksymalizacja, pełny ekran F11).
+- **Bez klonowania plików**: pulpit to zwykły folder (`%USERPROFILE%\Pulpity\<nazwa>`), a przeciągnięte pliki i foldery są *przenoszone*. Na tym samym dysku to zmiana miejsca bez kopiowania danych. Między dyskami: kopia, weryfikacja rozmiaru i SHA-256, dopiero potem usunięcie oryginału.
+- **Bezpieczeństwo plików**: nigdy nie nadpisuje (przy kolizji dopisuje numer), dziennik przenosin z przyciskiem „Cofnij” i „Przywróć na pierwotne miejsce”, usuwanie tylko do Kosza, foldery systemowe i dyski są chronione, usunięcie pulpitu nie kasuje plików.
+- **Odnośniki**: Ctrl + przeciągnięcie dodaje odnośnik zamiast przenosić; plik zostaje na miejscu. Brakujący plik można odszukać po nazwie i rozmiarze.
+- **Sprzątanie pulpitu Windows**: jedno okno, w którym wybierasz elementy i docelowy pulpit.
+- **Automatyczne sprzątanie** (Ustawienia → Automatyka): reguły „rozszerzenie → pulpit” (np. `pdf, docx` → Dokumenty). Program przenosi pliki dopiero po zadanym czasie leżenia na pulpicie, pomija otwarte i pobierane pliki, wszystko trafia do dziennika i można to cofnąć. Są gotowe zestawy reguł.
+- **Wyszukiwarka po pulpitach** (Ctrl + Alt + F): szuka po nazwach plików, folderów i odnośników na wszystkich pulpitach, także bez polskich znaków.
+- **Szybkie wrzucanie**: przeciągnij pliki na ikonę „Pulpity” w doku i upuść na wybrany pulpit z listy. Opcjonalnie pozycja „Przenieś na pulpit MrPrompt Deck…” w menu Eksploratora.
+- **Środowisko pracy pulpitu**: lista programów, folderów, plików i stron www uruchamiana jednym kliknięciem (▶ przy pulpicie w doku lub w jego oknie).
+- **Kopia zapasowa** (Ustawienia → Kopia): eksport i import ustawień, pulpitów, reguł i dziennika do pliku `.mrdeck`; dzienna kopia automatyczna i kopia przed każdym importem.
 - Ikony pobierane z plików `.exe` (do 256 px), własne rysowane ikony folderów w wybranych kolorach, adresów www i ustawień.
 - Powiększanie ikon po najechaniu myszą (efekt „fali”), podpis nad ikoną, animacja „podskoku” po uruchomieniu.
 - Kliknięcie uruchamia program, a jeśli już działa, wyciąga jego okno na wierzch. Kropka pod ikoną pokazuje uruchomione programy.
 - Zmiana kolejności przeciąganiem, usuwanie przez wyciągnięcie ikony poza dok, dodawanie przez upuszczenie pliku, programu lub folderu z Eksploratora.
 - Pozycja na dole, górze, lewej lub prawej krawędzi, wybór monitora, przesunięcie wzdłuż krawędzi, przeciąganie całego docka myszą.
-- Okno Ustawień (ikona koła zębatego): pozycja, „zawsze na wierzchu”, rozmiar ikon, powiększanie, autostart z Windows.
+- Okno Ustawień (ikona koła zębatego): zakładki Dok (pozycja, „zawsze na wierzchu”, rozmiar ikon, powiększanie, autostart), Pulpity, Automatyka, Kopia i O programie (twórca, hasło, licencja MIT).
 - Menu prawego przycisku: otwórz folder projektu, pokaż plik w Eksploratorze, edycja pozycji, własna ikona.
 - Ikona w zasobniku systemowym (ukryj / pokaż / zamknij) i ochrona przed uruchomieniem drugiej kopii.
 
@@ -52,13 +65,13 @@ MrPrompt Dock to mała, samodzielna aplikacja Windows działająca jak launcher:
 
 ### Wymagania
 - Windows 10 lub nowszy (x64)
-- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) do uruchamiania gotowego pliku
+- Instalator `MrPromptDeck-Setup-<wersja>.exe` zawiera środowisko .NET, więc nic więcej nie trzeba. Sam plik z `build.bat` wymaga [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) do budowania ze źródeł
 
 ### Instalacja
 ```bash
 git clone <adres-repozytorium>
-cd MrPromptDock
+cd MrPromptDeck
 ```
 <!-- TODO: uzupełnij adres repozytorium po publikacji -->
 
@@ -66,15 +79,21 @@ Budowanie jednego pliku `.exe`:
 ```bash
 build.bat
 ```
-Skrypt wykonuje `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist`. Wynik: `dist\MrPromptDock.exe`.
+Skrypt wykonuje `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist`. Wynik: `dist\MrPromptDeck.exe`.
+
+Instalator (wymaga [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+```powershell
+powershell -ExecutionPolicy Bypass -File build-installer.ps1
+```
+Wynik: `dist\MrPromptDeck-Setup-<wersja>.exe` (strona z licencją MIT, aktualizacja nad poprzednią wersją, odinstalowanie). Instalator nigdy nie usuwa ani nie zmienia ustawień (`%APPDATA%\MrPromptDeck`) ani folderów pulpitów.
 
 ### Uruchomienie
-Uruchom `dist\MrPromptDock.exe` (dwuklik). Przy pierwszym starcie dok sam buduje listę domyślną z aplikacji MrPrompt i folderów projektów, **jeśli istnieją na dysku** (ścieżki zapisane w `Config.Seed()` w `Config.cs`). Jeśli ich nie masz, dok startuje prawie pusty i dodajesz własne pozycje.
+Uruchom `dist\MrPromptDeck.exe` (dwuklik). Przy pierwszym starcie dok sam buduje listę domyślną z aplikacji MrPrompt i folderów projektów, **jeśli istnieją na dysku** (ścieżki zapisane w `Config.Seed()` w `Config.cs`). Jeśli ich nie masz, dok startuje prawie pusty i dodajesz własne pozycje.
 
 ### Konfiguracja
-- Plik ustawień: `%APPDATA%\MrPromptDock\dock.json` (edytujesz go ręcznie lub przez Ustawienia i menu).
-- Zmienna środowiskowa `MRPROMPT_DOCK_DATA` przekierowuje folder danych (przydatne do testów).
-- Każda pozycja ma pola: `Kind` (`app`, `file`, `folder`, `url`, `sep`, `settings`), `Name`, `Path`, `Args`, `Folder` (folder projektu), `Icon` (własna ikona), `Color` (kolor folderu).
+- Plik ustawień: `%APPDATA%\MrPromptDeck\dock.json` (edytujesz go ręcznie lub przez Ustawienia i menu). Obok leży `journal.json` z dziennikiem przenosin. Ustawienia z wcześniejszej wersji (`%APPDATA%\MrPromptDock`) są przejmowane przy pierwszym starcie.
+- Zmienna środowiskowa `MRPROMPT_DECK_DATA` przekierowuje folder danych (przydatne do testów).
+- Każda pozycja ma pola: `Kind` (`app`, `file`, `folder`, `url`, `sep`, `settings`, `desks`), `Name`, `Path`, `Args`, `Folder` (folder projektu), `Icon` (własna ikona), `Color` (kolor folderu).
 - Adres panelu Centrum wymiany jest wpisany na stałe w `Config.cs` (`PanelUrl`); zmień go tam albo edytując pozycję w doku.
 
 ### Użycie
@@ -85,16 +104,31 @@ Uruchom `dist\MrPromptDock.exe` (dwuklik). Przy pierwszym starcie dok sam buduje
 | Wyciągnięcie ikony daleko poza dok | usunięcie z docka |
 | Upuszczenie pliku/folderu na dok | dodanie pozycji |
 | Przeciągnięcie tła docka | zmiana pozycji i krawędzi |
+| Najechanie na ikonę „Pulpity” | lista pulpitów, klik otwiera okno |
+| Przeciągnięcie plików do okna pulpitu | przeniesienie na pulpit (Ctrl: odnośnik) |
+| Przeciągnięcie plików na ikonę „Pulpity” | lista pulpitów, upuszczenie na wybrany |
+| ▶ przy pulpicie na liście | uruchomienie środowiska pracy pulpitu |
+| Ctrl + Alt + F | wyszukiwarka po wszystkich pulpitach |
 | Prawy przycisk | menu pozycji lub docka |
 
 ### Struktura projektu
 ```
-MrPromptDock.csproj   projekt .NET 10 (WinExe)
+MrPromptDeck.csproj   projekt .NET 10 (WinExe)
 Program.cs            punkt wejścia, blokada drugiej kopii
 DockForm.cs           okno docka: układ, rysowanie, mysz, menu
 Config.cs             model ustawień, zapis/odczyt JSON, lista domyślna
 Icons.cs              pobieranie i rysowanie ikon
-SettingsForm.cs       okno Ustawień
+SettingsForm.cs       okno Ustawień (Dok, Pulpity, O programie)
+Desks.cs              pulpity: host, dziennik przenosin, cofanie
+DeskWindow.cs         okno pojedynczego pulpitu
+DeskUi.cs             wysuwane menu pulpitów, sprzątanie pulpitu Windows
+FileMover.cs          bezpieczne przenoszenie plików (weryfikacja, ochrona)
+Features.cs           kopia zapasowa, automatyczne sprzątanie, środowiska, IPC, menu Eksploratora
+FeaturesUi.cs         wyszukiwarka, wybór pulpitu, reguły, edycja środowiska
+Theme.cs              marka, ciemny motyw, drobne okna
+installer/            skrypt Inno Setup i grafiki instalatora
+build-installer.ps1   testy + publikacja + instalator w dist\
+tests/SelfTest        test bezpieczeństwa przenoszenia plików
 EditForm.cs           edycja i dodawanie pozycji
 Native.cs             wywołania WinAPI
 make-icon.ps1         generator ikony aplikacji
@@ -102,7 +136,7 @@ build.bat             publikacja do dist\
 ```
 
 ### Testy
-Projekt nie ma automatycznych testów ani CI. Sprawdzany był ręcznie (uruchomienie, rysowanie, powiększanie, okno Ustawień).
+Logikę przenoszenia plików sprawdza `dotnet run --project tests/SelfTest` (ten sam dysk, kolizje nazw, ochrona folderów, plik zajęty, kopia z weryfikacją). Interfejs był sprawdzany ręcznie. Nie ma CI.
 
 ### Współtworzenie
 Zgłoszenia i propozycje są mile widziane: otwórz issue lub pull request. Zmiany w kodzie buduj przez `build.bat` i sprawdź ręcznie przed zgłoszeniem.
@@ -111,7 +145,7 @@ Zgłoszenia i propozycje są mile widziane: otwórz issue lub pull request. Zmia
 Ten projekt jest objęty licencją MIT — zobacz plik [LICENSE](LICENSE).
 
 ### Kontakt
-Autor: MrPrompt24.
+Autor: MrPrompt (MrPrompt24). MrPrompt Deck — Centrum Otwartych Innowacji.
 <!-- TODO: dodaj link do profilu GitHub lub adres kontaktowy -->
 
 ---
@@ -134,15 +168,25 @@ Autor: MrPrompt24.
 - [Contact](#contact)
 
 ### About
-MrPrompt Dock is a small standalone Windows app that works as a launcher: a translucent bar of icons that start installed programs and open project folders. It is meant for people who keep several projects in different places and have several apps installed from them, and want one small window for everything that needs no server and no browser.
+MrPrompt Deck is a small standalone Windows app that works as a launcher: a translucent bar of icons that start installed programs and open project folders. It is meant for people who keep several projects in different places and have several apps installed from them, and want one small window for everything that needs no server and no browser.
 
 ### Features
+- **Virtual desktops**: any number of named desktops (Settings → Pulpity). Hover the "Pulpity" icon in the dock to pop up the list; click to open a desktop window (resizable, maximize, full screen with F11).
+- **No cloned files**: a desktop is a plain folder (`%USERPROFILE%\Pulpity\<name>`) and dropped files and folders are *moved*. On the same drive this is a rename with no data copied. Across drives: copy, verify size and SHA-256, and only then delete the original.
+- **File safety**: never overwrites (adds a number on name clashes), a move journal with "Undo" and "Restore to original place", delete goes to the Recycle Bin only, system folders and drive roots are protected, removing a desktop never deletes files.
+- **Links**: Ctrl + drag adds a link instead of moving; the file stays where it is. A missing file can be found again by name and size.
+- **Clean up the Windows desktop**: one dialog to pick items and the target desktop.
+- **Automatic cleanup** (Settings → Automatyka): "extension → desktop" rules (e.g. `pdf, docx` → Documents). Files are moved only after they have sat on the desktop for a set time, open and downloading files are skipped, everything is journaled and can be undone. Ready-made rule sets are included.
+- **Search across desktops** (Ctrl + Alt + F): finds file, folder and link names on all desktops, accent-insensitive.
+- **Quick drop**: drag files onto the "Pulpity" dock icon and drop them on a desktop in the pop-up list. Optional "Przenieś na pulpit MrPrompt Deck…" entry in the Explorer context menu.
+- **Desktop workspace**: a list of programs, folders, files and web pages launched with one click (▶ next to a desktop in the dock or in its window).
+- **Backup** (Settings → Kopia): export and import of settings, desktops, rules and the journal as a `.mrdeck` file; a daily automatic backup and one before every import.
 - Icons extracted from `.exe` files (up to 256 px), custom-drawn icons for folders (in chosen colors), web addresses and settings.
 - Magnification on hover, a label above the icon, a bounce animation on launch.
 - Click launches a program, or brings its window to the front if it is already running. A dot under the icon marks running programs.
 - Reorder by dragging, remove by dragging an icon far off the dock, add by dropping a file, program or folder from Explorer.
 - Dock at the bottom, top, left or right edge, monitor selection, offset along the edge, drag the whole dock by its background.
-- Settings window (gear icon): position, "always on top", icon size, magnification, start with Windows.
+- Settings window (gear icon): tabs Dok (position, "always on top", icon size, magnification, autostart), Pulpity, Automatyka, Kopia and About (author, slogan, MIT license).
 - Context menu: open project folder, show file in Explorer, edit entry, custom icon.
 - System tray icon (hide / show / exit) and single-instance protection.
 
@@ -153,13 +197,13 @@ MrPrompt Dock is a small standalone Windows app that works as a launcher: a tran
 
 ### Requirements
 - Windows 10 or newer (x64)
-- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) to run the built executable
+- The `MrPromptDeck-Setup-<version>.exe` installer bundles .NET, nothing else is needed. The bare file from `build.bat` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build from source
 
 ### Installation
 ```bash
 git clone <repository-url>
-cd MrPromptDock
+cd MrPromptDeck
 ```
 <!-- TODO: fill in the repository URL after publishing -->
 
@@ -167,15 +211,21 @@ Build a single `.exe`:
 ```bash
 build.bat
 ```
-The script runs `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist`. Output: `dist\MrPromptDock.exe`.
+The script runs `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist`. Output: `dist\MrPromptDeck.exe`.
+
+Installer (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+```powershell
+powershell -ExecutionPolicy Bypass -File build-installer.ps1
+```
+Output: `dist\MrPromptDeck-Setup-<version>.exe` (MIT license page, in-place upgrade, uninstaller). The installer never deletes or changes your settings (`%APPDATA%\MrPromptDeck`) or desk folders.
 
 ### Running the App
-Run `dist\MrPromptDock.exe`. On first start the dock builds a default list from MrPrompt apps and project folders, **only if they exist on disk** (paths hard-coded in `Config.Seed()` in `Config.cs`). If you do not have them, the dock starts almost empty and you add your own entries.
+Run `dist\MrPromptDeck.exe`. On first start the dock builds a default list from MrPrompt apps and project folders, **only if they exist on disk** (paths hard-coded in `Config.Seed()` in `Config.cs`). If you do not have them, the dock starts almost empty and you add your own entries.
 
 ### Configuration
-- Settings file: `%APPDATA%\MrPromptDock\dock.json` (edit by hand or through Settings and the menus).
-- The `MRPROMPT_DOCK_DATA` environment variable redirects the data folder (useful for testing).
-- Each entry has: `Kind` (`app`, `file`, `folder`, `url`, `sep`, `settings`), `Name`, `Path`, `Args`, `Folder` (project folder), `Icon` (custom icon), `Color` (folder color).
+- Settings file: `%APPDATA%\MrPromptDeck\dock.json` (edit by hand or through Settings and the menus). `journal.json` next to it holds the move journal. Settings from the earlier version (`%APPDATA%\MrPromptDock`) are imported on first start.
+- The `MRPROMPT_DECK_DATA` environment variable redirects the data folder (useful for testing).
+- Each entry has: `Kind` (`app`, `file`, `folder`, `url`, `sep`, `settings`, `desks`), `Name`, `Path`, `Args`, `Folder` (project folder), `Icon` (custom icon), `Color` (folder color).
 - The Centrum wymiany panel address is hard-coded in `Config.cs` (`PanelUrl`); change it there or by editing the entry in the dock.
 
 ### Usage
@@ -186,16 +236,31 @@ Run `dist\MrPromptDock.exe`. On first start the dock builds a default list from 
 | Drag an icon far off the dock | remove from the dock |
 | Drop a file/folder on the dock | add an entry |
 | Drag the dock background | change position and edge |
+| Hover the "Pulpity" icon | desktop list, click opens its window |
+| Drag files into a desktop window | move onto the desktop (Ctrl: link) |
+| Drag files onto the "Pulpity" icon | desktop list, drop on the one you want |
+| ▶ next to a desktop in the list | launch the desktop's workspace |
+| Ctrl + Alt + F | search across all desktops |
 | Right click | entry or dock menu |
 
 ### Project Structure
 ```
-MrPromptDock.csproj   .NET 10 project (WinExe)
+MrPromptDeck.csproj   .NET 10 project (WinExe)
 Program.cs            entry point, single-instance guard
 DockForm.cs           dock window: layout, drawing, mouse, menus
 Config.cs             settings model, JSON load/save, default list
 Icons.cs              icon extraction and drawing
-SettingsForm.cs       Settings window
+SettingsForm.cs       Settings window (Dok, Pulpity, About)
+Desks.cs              desktops: host, move journal, undo
+DeskWindow.cs         single desktop window
+DeskUi.cs             hover popup, Windows desktop cleanup
+FileMover.cs          safe file moving (verification, protection)
+Features.cs           backup, auto-cleanup, workspaces, IPC, Explorer menu
+FeaturesUi.cs         search, desktop picker, rules, workspace editor
+Theme.cs              branding, dark theme, small dialogs
+installer/            Inno Setup script and installer art
+build-installer.ps1   tests + publish + installer into dist\
+tests/SelfTest        file-moving safety test
 EditForm.cs           entry editor / add dialog
 Native.cs             WinAPI interop
 make-icon.ps1         application icon generator
@@ -203,7 +268,7 @@ build.bat             publish to dist\
 ```
 
 ### Tests
-There are no automated tests or CI. The app has been checked manually (startup, rendering, magnification, Settings window).
+File-moving logic is covered by `dotnet run --project tests/SelfTest` (same drive, name clashes, folder protection, locked file, copy with verification). The UI was checked manually. There is no CI.
 
 ### Contributing
 Issues and pull requests are welcome. Build with `build.bat` and verify manually before submitting changes.
@@ -212,5 +277,5 @@ Issues and pull requests are welcome. Build with `build.bat` and verify manually
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
 
 ### Contact
-Author: MrPrompt24.
+Author: MrPrompt (MrPrompt24). MrPrompt Deck — Centrum Otwartych Innowacji.
 <!-- TODO: add a GitHub profile link or contact address -->

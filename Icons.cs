@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 
-namespace MrPromptDock;
+namespace MrPromptDeck;
 
 static class Icons
 {
@@ -19,6 +19,7 @@ static class Icons
                 case "folder": return Folder(ParseColor(it.Color, Color.FromArgb(0xf5, 0xa6, 0x23)));
                 case "url": return Globe();
                 case "settings": return Gear();
+                case "desks": return Desks();
                 default:
                     if (File.Exists(it.Path)) return FromExe(it.Path);
                     if (Directory.Exists(it.Path)) return Folder(ParseColor(it.Color, Color.FromArgb(0xf5, 0xa6, 0x23)));
@@ -151,6 +152,26 @@ static class Icons
         path.AddPolygon(pts.ToArray());
         path.AddEllipse(cx - 28, cy - 28, 56, 56);
         using (var br = new SolidBrush(Color.FromArgb(245, 255, 255, 255))) g.FillPath(br, path);
+        return bm;
+    }
+
+    // ikona "Pulpity": trzy ułożone okna na gradiencie marki
+    static Bitmap Desks()
+    {
+        var bm = new Bitmap(N, N, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Start(bm);
+        var r = new RectangleF(16, 16, 224, 224);
+        using (var p = Round(r, 52))
+        using (var br = new LinearGradientBrush(r, Color.FromArgb(99, 102, 241), Color.FromArgb(16, 185, 129), 45f)) g.FillPath(br, p);
+        for (int i = 0; i < 3; i++)
+        {
+            var c = new RectangleF(48 + i * 22, 48 + (2 - i) * 22, 112, 88);
+            using var p = Round(c, 12);
+            using (var br = new SolidBrush(Color.FromArgb(i == 2 ? 245 : 110 + i * 40, 255, 255, 255))) g.FillPath(br, p);
+            using var pen = new Pen(Color.FromArgb(90, 30, 40, 90), 3f); g.DrawPath(pen, p);
+            using var bar = new SolidBrush(Color.FromArgb(i == 2 ? 255 : 160, 99, 102, 241));
+            g.FillRectangle(bar, c.X + 12, c.Y + 12, c.Width - 24, 10);
+        }
         return bm;
     }
 

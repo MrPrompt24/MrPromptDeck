@@ -5,13 +5,23 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <AssemblyName>MrPromptDock</AssemblyName>
-    <RootNamespace>MrPromptDock</RootNamespace>
+    <AssemblyName>MrPromptDeck</AssemblyName>
+    <RootNamespace>MrPromptDeck</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>2.1.0</Version>
+    <Product>MrPrompt Deck</Product>
+    <Company>MrPrompt</Company>
+    <Authors>MrPrompt</Authors>
+    <Description>MrPrompt Deck - Centrum Otwartych Innowacji</Description>
+    <Copyright>Copyright (c) 2026 MrPrompt24, MIT License</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="LICENSE" LogicalName="LICENSE" />
+  </ItemGroup>
 </Project>

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace MrPromptDock;
+namespace MrPromptDeck;
 
 public class Item
 {
@@ -28,6 +28,41 @@ public class Item
     [JsonIgnore] public bool IsSep => Kind == "sep";
 }
 
+public class LinkRef
+{
+    public string Path = "";
+    public string Name = "";
+    public long Size = -1;     // rozmiar pliku w chwili dodania (do odszukania po przeniesieniu), -1 dla folderu
+    public bool IsDir;
+}
+
+public class LaunchRef
+{
+    public string Name = "";
+    public string Path = "";     // plik, program, folder lub adres http(s)
+    public string Args = "";
+}
+
+// Reguła automatycznego sprzątania: pliki o podanych rozszerzeniach trafiają na wskazany pulpit.
+public class CleanRule
+{
+    public string Exts = "";     // np. "pdf, docx, xlsx"
+    public string DeskId = "";
+}
+
+public class Desk
+{
+    public string Id = Guid.NewGuid().ToString("N");
+    public string Name = "";
+    public string Folder = "";                       // prawdziwy folder na dysku: tu leżą pliki pulpitu
+    public List<LinkRef> Links = new();              // odnośniki do plików, które zostają na swoim miejscu
+    public int X = int.MinValue, Y, W = 960, H = 640;
+    public bool Max;
+    public string View = "icons";                    // icons | details
+    public List<LaunchRef> Launch = new();           // "środowisko pracy": co otworzyć jednym kliknięciem
+    public bool LaunchOpenDesk = true;               // czy przy uruchomieniu środowiska otworzyć też okno pulpitu
+}
+
 public class Config
 {
     public string Edge = "bottom";   // bottom | top | left | right
@@ -37,16 +72,30 @@ public class Config
     public bool Zoom = true;
     public bool Topmost = true;
     public List<Item> Items = new();
+    public string DesksRoot = "";
+    public bool DesksInit;
+    public List<Desk> Desks = new();
 
-    static readonly JsonSerializerOptions Opt = new() { IncludeFields = true, WriteIndented = true };
+    // automatyczne sprzątanie pulpitu Windows
+    public bool AutoClean;
+    public int AutoMinAgeMin = 15;                   // plik musi leżeć na pulpicie co najmniej tyle minut
+    public bool AutoShortcuts;                       // czy ruszać skróty (.lnk, .url)
+    public string AutoDefaultDeskId = "";            // dokąd trafia reszta (puste = zostaje na pulpicie Windows)
+    public List<CleanRule> Rules = new();
+    // skróty i integracje
+    public bool SearchHotkey = true;                 // Ctrl+Alt+F: wyszukiwarka po pulpitach
+    public bool ExplorerMenu;                        // „Przenieś na pulpit MrPrompt Deck” w menu Eksploratora
+
+    internal static readonly JsonSerializerOptions Opt = new() { IncludeFields = true, WriteIndented = true };
 
     public static string Dir
     {
         get
         {
-            var env = Environment.GetEnvironmentVariable("MRPROMPT_DOCK_DATA");
+            var env = Environment.GetEnvironmentVariable("MRPROMPT_DECK_DATA");
+            if (string.IsNullOrWhiteSpace(env)) env = Environment.GetEnvironmentVariable("MRPROMPT_DOCK_DATA");
             if (!string.IsNullOrWhiteSpace(env)) return env;
-            return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MrPromptDock");
+            return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MrPromptDeck");
         }
     }
     static string FilePath => System.IO.Path.Combine(Dir, "dock.json");
@@ -63,7 +112,25 @@ public class Config
         if (!Items.Exists(i => i.Kind == "settings"))
         {
             if (Items.Count > 0 && Items[^1].Kind != "sep") Items.Add(new Item { Kind = "sep" });
-            Items.Add(new Item { Kind = "settings", Name = "Ustawienia docka" });
+            Items.Add(new Item { Kind = "settings", Name = "Ustawienia" });
+            ch = true;
+        }
+        if (!Items.Exists(i => i.Kind == "desks"))
+        {
+            int at = Items.FindIndex(i => i.Kind == "settings");
+            Items.Insert(at < 0 ? Items.Count : at, new Item { Kind = "desks", Name = "Pulpity" });
+            ch = true;
+        }
+        foreach (var it in Items) if (it.Kind == "settings" && it.Name == "Ustawienia docka") { it.Name = "Ustawienia"; ch = true; }
+        if (string.IsNullOrWhiteSpace(DesksRoot))
+        {
+            DesksRoot = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pulpity");
+            ch = true;
+        }
+        if (!DesksInit)
+        {
+            DesksInit = true;
+            if (Desks.Count == 0) Desks.Add(new Desk { Name = "Pulpit 1", Folder = System.IO.Path.Combine(DesksRoot, "Pulpit 1") });
             ch = true;
         }
         if (ch) Save();
@@ -73,6 +140,12 @@ public class Config
     {
         try
         {
+            if (!File.Exists(FilePath) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MRPROMPT_DECK_DATA")))
+            {
+                // pierwszy start po zmianie nazwy z MrPrompt Dock: przenosimy dotychczasowe ustawienia (stary plik zostaje)
+                var old = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MrPromptDock", "dock.json");
+                if (File.Exists(old)) { Directory.CreateDirectory(Dir); File.Copy(old, FilePath, false); }
+            }
             if (File.Exists(FilePath))
             {
                 var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt);
@@ -82,6 +155,7 @@ public class Config
         catch { /* uszkodzony plik: zaczynamy od domyślnych */ }
         var d = new Config();
         d.Items = Seed();
+        d.Migrate();
         d.Save();
         return d;
     }
@@ -130,7 +204,8 @@ public class Config
             list.Add(new Item { Kind = "url", Name = "Panel Centrum wymiany", Path = PanelUrl });
         }
         list.Add(new Item { Kind = "sep" });
-        list.Add(new Item { Kind = "settings", Name = "Ustawienia docka" });
+        list.Add(new Item { Kind = "desks", Name = "Pulpity" });
+        list.Add(new Item { Kind = "settings", Name = "Ustawienia" });
         return list;
     }
 }

@@ -7,19 +7,28 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
-using static MrPromptDock.Native;
+using static MrPromptDeck.Native;
 
-namespace MrPromptDock;
+namespace MrPromptDeck;
 
 class DockForm : Form
 {
     readonly Config cfg = Config.Load();
+    readonly DeskHost host;
     List<Item> Items => cfg.Items;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
     readonly System.Windows.Forms.Timer runTimer = new() { Interval = 2500 };
     NotifyIcon tray;
+    AutoCleaner cleaner;
+    readonly List<string> pendingMove = new();
+    readonly System.Windows.Forms.Timer moveTimer = new() { Interval = 700 };
+    readonly List<string> initialMove;
+    SearchForm searchForm;
+    const int HotkeyId = 0x4D44;
+    SynchronizationContext uiCtx;
 
     // ---- wymiary (przeliczane z DPI) ----
     float Dpi => DeviceDpi / 96f;
@@ -40,6 +49,7 @@ class DockForm : Form
     bool dirty = true, menuOpen;
     int pressIdx = -1; Point pressScreen; bool dragging; int dragIdx = -1; float dragU, dragV; int dropIdx; bool removing;
     bool bgPress, bgDragging; int bgPressMain, bgPressOffset;
+    DeskPopup popup; DateTime desksHoverSince = DateTime.MinValue; bool popupSuppressed;
 
     // ---- warstwa z przezroczystością ----
     Bitmap bm; IntPtr memDC, dib, dibBits, oldObj; int dibW, dibH;
@@ -55,24 +65,48 @@ class DockForm : Form
         }
     }
 
-    public DockForm()
+    public DockForm(List<string> initialMove = null)
     {
+        this.initialMove = initialMove ?? new List<string>();
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         AllowDrop = true;
         TopMost = cfg.Topmost;
-        Text = "MrPrompt Dock";
+        Text = "MrPrompt Deck";
+        host = new DeskHost(cfg);
+        uiCtx = SynchronizationContext.Current;
+        Backup.AutoBackup();
+        cleaner = new AutoCleaner(host, Notify);
+        moveTimer.Tick += (_, _) => { moveTimer.Stop(); FlushMove(); };
         Size = new Size(10, 10);
         Location = new Point(-32000, -32000);
 
-        tray = new NotifyIcon { Text = "MrPrompt Dock", Visible = true };
+        tray = new NotifyIcon { Text = "MrPrompt Deck", Visible = true };
         try { tray.Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { tray.Icon = SystemIcons.Application; }
         var tm = new ContextMenuStrip();
         tm.Items.Add("Pokaż / ukryj dok", null, (_, _) => ToggleVisible());
+        var deskMenu = new ToolStripMenuItem("Pulpity");
+        tm.Items.Add(deskMenu);
+        tm.Opening += (_, _) =>
+        {
+            deskMenu.DropDownItems.Clear();
+            foreach (var d in host.Desks)
+            {
+                var dd = d;
+                var mi = new ToolStripMenuItem(dd.Name, null, (_, _) => host.OpenDesk(dd));
+                if (dd.Launch.Count > 0) mi.DropDownItems.Add("▶ Uruchom środowisko", null, async (_, _) => await Workspace.RunAsync(host, dd, this));
+                if (dd.Launch.Count > 0) mi.DropDownItems.Add("Otwórz pulpit", null, (_, _) => host.OpenDesk(dd));
+                deskMenu.DropDownItems.Add(mi);
+            }
+            if (host.Desks.Count > 0) deskMenu.DropDownItems.Add("-");
+            deskMenu.DropDownItems.Add("Posprzątaj pulpit Windows…", null, (_, _) => OpenCleanup());
+        };
+        tm.Items.Add("Szukaj na pulpitach…   Ctrl+Alt+F", null, (_, _) => OpenSearch());
         tm.Items.Add("Dodaj aplikację…", null, (_, _) => AddApp(-1));
+        tm.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
         tm.Items.Add("-");
-        tm.Items.Add("Zamknij dok", null, (_, _) => Close());
+        tm.Items.Add("Zamknij", null, (_, _) => Close());
         tray.ContextMenuStrip = tm;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleVisible(); };
 
@@ -90,11 +124,79 @@ class DockForm : Form
         Reflow();
         PollRunning();
         timer.Start(); runTimer.Start();
+        ShellMenu.Set(cfg.ExplorerMenu);
+        RefreshAutostartPath();
+        Ipc.StartServer(msg => uiCtx.Post(_ => OnIpc(msg), null));
+        foreach (var p in initialMove) pendingMove.Add(p);
+        if (pendingMove.Count > 0) moveTimer.Start();
+    }
+
+    // ---- hotkey, polecenia z innych egzemplarzy, powiadomienia ----
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ApplyHotkey(cfg.SearchHotkey); }
+    protected override void OnHandleDestroyed(EventArgs e) { try { UnregisterHotKey(Handle, HotkeyId); } catch { } base.OnHandleDestroyed(e); }
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0312 && m.WParam.ToInt32() == HotkeyId) { OpenSearch(); return; }
+        base.WndProc(ref m);
+    }
+    internal void ApplyHotkey(bool on)
+    {
+        if (!IsHandleCreated) return;
+        UnregisterHotKey(Handle, HotkeyId);
+        if (on) RegisterHotKey(Handle, HotkeyId, 0x1 | 0x2 | 0x4000, (uint)Keys.F);   // Alt + Ctrl + F
+    }
+    internal void ApplyExplorerMenu(bool on) { cfg.ExplorerMenu = on; cfg.Save(); ShellMenu.Set(on); }
+    internal AutoCleaner Cleaner => cleaner;
+    internal void Notify(string text)
+    {
+        try { tray.ShowBalloonTip(5000, Brand.Product, text, ToolTipIcon.Info); } catch { }
+    }
+
+    internal void OpenSearch()
+    {
+        if (searchForm != null && !searchForm.IsDisposed) { searchForm.Activate(); return; }
+        searchForm = new SearchForm(host);
+        searchForm.Show();
+        searchForm.Activate();
+    }
+
+    void OnIpc(string msg)
+    {
+        if (msg == "QUIT") { Close(); return; }
+        if (msg == "SHOW") { if (!Visible) ToggleVisible(); return; }
+        if (msg.StartsWith("MOVE|")) { pendingMove.Add(msg.Substring(5)); moveTimer.Stop(); moveTimer.Start(); }
+    }
+
+    // zbieramy pliki z kilku wywołań menu Eksploratora (każdy plik to osobne uruchomienie) i pytamy raz
+    async void FlushMove()
+    {
+        var paths = pendingMove.Where(p => File.Exists(p) || Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        pendingMove.Clear();
+        if (paths.Count == 0) return;
+        using var f = new PickDeskForm(host, paths);
+        if (f.ShowDialog() != DialogResult.OK || f.Chosen == null) return;
+        host.EnsureFolder(f.Chosen);
+        var items = paths.Select(p => new DeskHost.DropItem(p, false, "")).ToList();
+        await host.HandleDropAsync(f.Chosen, f.Chosen.Folder, items, f.LinkMode, null, this);
+        Notify($"Pulpit „{f.Chosen.Name}”: gotowe.");
+    }
+
+    async void DropOnDesk(Desk d, IDataObject data, bool ctrl)
+    {
+        try
+        {
+            var items = DeskHost.ParseDrop(data);
+            if (items.Count == 0) return;
+            host.EnsureFolder(d);
+            await host.HandleDropAsync(d, d.Folder, items, ctrl, null, this);
+            Notify(ctrl ? $"Pulpit „{d.Name}”: dodano odnośniki." : $"Pulpit „{d.Name}”: przeniesiono elementy. Cofniesz to w oknie pulpitu.");
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, Brand.Product); }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        timer.Stop(); runTimer.Stop();
+        timer.Stop(); runTimer.Stop(); cleaner?.Stop();
         tray.Visible = false; tray.Dispose();
         base.OnFormClosed(e);
     }
@@ -212,6 +314,8 @@ class DockForm : Form
         }
         else if (dragging) { hoverIdx = -1; }
 
+        DesksHover();
+
         float sigma = S * 1.0f;
         foreach (var it in Items)
         {
@@ -232,6 +336,57 @@ class DockForm : Form
         }
         if (dragging) dirty = true;
         if (dirty) { DoLayout(); Render(); dirty = false; }
+    }
+
+    // =============== menu "Pulpity" po najechaniu ===============
+    bool OnDesksIcon => hoverIdx >= 0 && hoverIdx < Items.Count && Items[hoverIdx].Kind == "desks";
+
+    void DesksHover()
+    {
+        if (!OnDesksIcon)
+        {
+            desksHoverSince = DateTime.MinValue;
+            if (popup == null) popupSuppressed = false;
+            return;
+        }
+        if (desksHoverSince == DateTime.MinValue) desksHoverSince = DateTime.Now;
+        if (popup == null && !popupSuppressed && !dragging && (DateTime.Now - desksHoverSince).TotalMilliseconds > 280) ShowDesksPopup();
+    }
+
+    void ShowDesksPopup()
+    {
+        if (popup != null) return;
+        var it = Items.FirstOrDefault(i => i.Kind == "desks");
+        if (it == null) return;
+        var p = new DeskPopup(host, Dpi, () => OnDesksIcon,
+            d => host.OpenDesk(d), async d => await Workspace.RunAsync(host, d, this), OpenSearch, OpenCleanup, () => OpenSettings(1));
+        p.OnDropDesk = DropOnDesk;
+        float vOut = it.Base + it.Size + D(12);
+        float uc = (it.U0 + it.U1) / 2f;
+        var pt = MapPt(uc, vOut);
+        int x, y;
+        switch (cfg.Edge)
+        {
+            case "top": x = winX + (int)pt.X - p.Width / 2; y = winY + (int)pt.Y; break;
+            case "left": x = winX + (int)pt.X; y = winY + (int)pt.Y - p.Height / 2; break;
+            case "right": x = winX + (int)pt.X - p.Width; y = winY + (int)pt.Y - p.Height / 2; break;
+            default: x = winX + (int)pt.X - p.Width / 2; y = winY + (int)pt.Y - p.Height; break;
+        }
+        var wa = Scr().WorkingArea;
+        x = Math.Max(wa.Left + 4, Math.Min(wa.Right - p.Width - 4, x));
+        y = Math.Max(wa.Top + 4, Math.Min(wa.Bottom - p.Height - 4, y));
+        p.Location = new Point(x, y);
+        p.FormClosed += (_, _) => { if (popup == p) { popup = null; popupSuppressed = p.ClosedByClick; dirty = true; } };
+        popup = p;
+        p.Show();
+        dirty = true;
+    }
+
+    void OpenCleanup()
+    {
+        var f = new CleanupForm(host);
+        f.FormClosed += (_, _) => f.Dispose();
+        f.Show();
     }
 
     // =============== rysowanie ===============
@@ -271,7 +426,7 @@ class DockForm : Form
             }
 
             // podpis
-            if (!dragging && hoverIdx >= 0 && hoverIdx < Items.Count && !Items[hoverIdx].IsSep && !menuOpen)
+            if (!dragging && hoverIdx >= 0 && hoverIdx < Items.Count && !Items[hoverIdx].IsSep && !menuOpen && popup == null)
             {
                 var it = Items[hoverIdx];
                 string t = it.Name + (it.Running ? "  ●" : "");
@@ -417,6 +572,9 @@ class DockForm : Form
                 case "settings":
                     OpenSettings();
                     break;
+                case "desks":
+                    popupSuppressed = false; ShowDesksPopup();
+                    break;
                 case "url":
                     Process.Start(new ProcessStartInfo(it.Path) { UseShellExecute = true });
                     break;
@@ -431,7 +589,7 @@ class DockForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Nie udało się uruchomić:\n" + it.Path + "\n\n" + ex.Message, "MrPrompt Dock");
+            MessageBox.Show("Nie udało się uruchomić:\n" + it.Path + "\n\n" + ex.Message, "MrPrompt Deck");
         }
     }
 
@@ -492,7 +650,7 @@ class DockForm : Form
         {
             var uv = ToUV(e.Location);
             dragU = uv.X; dragV = uv.Y;
-            removing = uv.Y > PanelV1 + D(55) && Items[dragIdx].Kind != "settings";
+            removing = uv.Y > PanelV1 + D(55) && Items[dragIdx].Kind != "settings" && Items[dragIdx].Kind != "desks";
             dirty = true;
         }
         else if (bgPress && dist > D(5))
@@ -560,11 +718,27 @@ class DockForm : Form
     {
         e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
     }
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        var pt = PointToClient(new Point(e.X, e.Y));
+        var uv = ToUV(pt);
+        int idx = HitItem(uv.X, uv.Y);
+        bool onDesks = idx >= 0 && Items[idx].Kind == "desks";
+        bool has = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent("MrPromptDeck.Items");
+        e.Effect = onDesks && has ? DragDropEffects.Move : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+    }
     protected override void OnDragDrop(DragEventArgs e)
     {
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         var pt = PointToClient(new Point(e.X, e.Y));
         var uv = ToUV(pt);
+        int hit = HitItem(uv.X, uv.Y);
+        if (hit >= 0 && Items[hit].Kind == "desks")
+        {
+            // pliki upuszczone na samą ikonę: pokazujemy listę pulpitów, żeby wybrać właściwy
+            Notify("Upuść pliki na wybrany pulpit z listy, która wysuwa się nad ikoną „Pulpity”.");
+            return;
+        }
         int at = Items.Count(i => (i.U0 + i.U1) / 2f < uv.X);
         foreach (var f in files) { AddPath(f, at); at++; }
     }
@@ -596,7 +770,14 @@ class DockForm : Form
         if (idx >= 0)
         {
             var it = Items[idx];
-            if (it.Kind == "settings")
+            if (it.Kind == "desks")
+            {
+                var o = m.Items.Add("Zarządzaj pulpitami…", null, (_, _) => OpenSettings(1));
+                o.Font = new Font(o.Font, FontStyle.Bold);
+                m.Items.Add("Posprzątaj pulpit Windows…", null, (_, _) => OpenCleanup());
+                m.Items.Add("-");
+            }
+            else if (it.Kind == "settings")
             {
                 var o = m.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
                 o.Font = new Font(o.Font, FontStyle.Bold);
@@ -618,7 +799,7 @@ class DockForm : Form
                 m.Items.Add("Zmień ikonę…", null, (_, _) => ChangeIcon(it));
                 if (!string.IsNullOrEmpty(it.Icon)) m.Items.Add("Przywróć ikonę domyślną", null, (_, _) => { it.Icon = ""; ReloadIcons(); cfg.Save(); });
             }
-            if (it.Kind != "settings")
+            if (it.Kind != "settings" && it.Kind != "desks")
             {
                 m.Items.Add(it.IsSep ? "Usuń odstęp" : "Usuń z docka", null, (_, _) => { Items.Remove(it); cfg.Save(); Reflow(); });
                 m.Items.Add("-");
@@ -663,21 +844,30 @@ class DockForm : Form
         m.Items.Add("-");
         m.Items.Add("Przywróć listę domyślną…", null, (_, _) =>
         {
-            if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (aplikacje i foldery MrPrompt)?", "MrPrompt Dock", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (MessageBox.Show("Zastąpić obecną listę ikon listą domyślną (aplikacje i foldery MrPrompt)?", "MrPrompt Deck", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             Items.Clear(); Items.AddRange(Config.Seed()); ReloadIcons(); cfg.Save(); Reflow(); PollRunning();
         });
         m.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
-        m.Items.Add("Zamknij dok", null, (_, _) => Close());
+        m.Items.Add("Zamknij", null, (_, _) => Close());
         m.Show(Cursor.Position);
     }
 
     // ---- ustawienia (okno) ----
     SettingsForm settingsForm;
-    void OpenSettings()
+    void OpenSettings(int tab = 0)
     {
-        if (settingsForm != null && !settingsForm.IsDisposed) { settingsForm.Activate(); return; }
-        settingsForm = new SettingsForm(this, cfg);
+        if (settingsForm != null && !settingsForm.IsDisposed) { settingsForm.ShowTab(tab); return; }
+        settingsForm = new SettingsForm(this, cfg, host, tab);
         settingsForm.Show();
+    }
+    internal void RestartApp()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & start \"\" \"" + Environment.ProcessPath + "\"") { CreateNoWindow = true, UseShellExecute = false });
+        }
+        catch { }
+        Close();
     }
     internal void ApplyEdge(string edge) { cfg.Edge = edge; cfg.Offset = 0; cfg.Save(); Reflow(); }
     internal void ApplyOffset(int off) { cfg.Offset = off; cfg.Save(); Reflow(); }
@@ -720,16 +910,44 @@ class DockForm : Form
 
     // =============== autostart ===============
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "MrPromptDeck", OldRunName = "MrPromptDock";
     static bool IsAutostart()
     {
-        try { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("MrPromptDock") != null; } catch { return false; }
+        try { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(RunName) != null; } catch { return false; }
+    }
+    // po zmianie nazwy programu: stary wpis autostartu (wskazujący MrPromptDock.exe) zamieniamy na nowy
+    public static void MigrateAutostart()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (k?.GetValue(OldRunName) != null) { k.DeleteValue(OldRunName, false); k.SetValue(RunName, "\"" + Environment.ProcessPath + "\""); }
+        }
+        catch { }
+    }
+    public static void RemoveAutostart()
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(RunKey, true); k?.DeleteValue(RunName, false); k?.DeleteValue(OldRunName, false); } catch { }
+    }
+    // po aktualizacji/instalacji w nowym miejscu wpis autostartu ma wskazywać na bieżący plik programu
+    static void RefreshAutostartPath()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
+            var cur = k?.GetValue(RunName) as string;
+            var want = "\"" + Environment.ProcessPath + "\"";
+            if (cur != null && !string.Equals(cur, want, StringComparison.OrdinalIgnoreCase)) k.SetValue(RunName, want);
+        }
+        catch { }
     }
     static void SetAutostart(bool on)
     {
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
-            if (on) k.SetValue("MrPromptDock", "\"" + Environment.ProcessPath + "\""); else k.DeleteValue("MrPromptDock", false);
+            if (on) k.SetValue(RunName, "\"" + Environment.ProcessPath + "\""); else k.DeleteValue(RunName, false);
+            k.DeleteValue(OldRunName, false);
         }
         catch { }
     }
