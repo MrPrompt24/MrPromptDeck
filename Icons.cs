@@ -61,8 +61,55 @@ static class Icons
         return Fit(img);
     }
 
+    // Odczytuje ze skrótu .lnk: (plik z ikoną, indeks ikony, cel skrótu)
+    static (string icon, int idx, string target) ReadLnk(string lnk)
+    {
+        try
+        {
+            var t = Type.GetTypeFromProgID("WScript.Shell");
+            if (t == null) return (null, 0, null);
+            dynamic sh = Activator.CreateInstance(t);
+            dynamic sc = sh.CreateShortcut(lnk);
+            string target = sc.TargetPath;
+            string loc = sc.IconLocation;   // "ścieżka,indeks"
+            string icon = null; int idx = 0;
+            if (!string.IsNullOrWhiteSpace(loc))
+            {
+                int c = loc.LastIndexOf(',');
+                icon = c > 0 ? loc.Substring(0, c) : loc;
+                if (c > 0) int.TryParse(loc.Substring(c + 1), out idx);
+                icon = Environment.ExpandEnvironmentVariables(icon.Trim());
+            }
+            return (icon, idx, target);
+        }
+        catch { return (null, 0, null); }
+    }
+
+    static Bitmap TryExtract(string file, int idx)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+            if (file.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+            {
+                using var i = new Icon(file, new Size(N, N)); using var b = i.ToBitmap(); return Fit(b);
+            }
+            using var ic = Icon.ExtractIcon(file, idx, N);
+            if (ic == null) return null;
+            using var bb = ic.ToBitmap(); return Fit(bb);
+        }
+        catch { return null; }
+    }
+
     static Bitmap FromExe(string path)
     {
+        // skrót: bierzemy natywną ikonę aplikacji, do której prowadzi (duża, ostra)
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var (icon, idx, target) = ReadLnk(path);
+            var r = TryExtract(icon, idx) ?? TryExtract(target, 0);
+            if (r != null) return r;
+        }
         try
         {
             using var ic = Icon.ExtractIcon(path, 0, N);
