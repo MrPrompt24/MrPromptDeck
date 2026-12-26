@@ -81,6 +81,12 @@ static class VaultTest
         var e2 = q.Entries.First(e => e.Path == "Dok/tajne.txt");
         var ms = new MemoryStream(); q.DecryptTo(e2, ms);
         Check(Encoding.UTF8.GetString(ms.ToArray()) == "zmienione", "po ponownym otwarciu plik ma nową treść");
+        var bk = Path.Combine(tmp, "kopia");
+        var r1 = q.BackupPlain(bk);
+        var r2 = q.BackupPlain(bk);
+        Check(r1.Copied == 3 && r1.Errors.Count == 0 && File.ReadAllText(Path.Combine(bk, "Test", "Dok", "tajne.txt")) == "zmienione", "jawna kopia zawiera odszyfrowane pliki w zwykłych folderach");
+        Check(File.ReadAllBytes(Path.Combine(bk, "Test", "duzy.bin")).SequenceEqual(rnd), "jawna kopia dużego pliku zgodna z oryginałem");
+        Check(r2.Copied == 0 && r2.Skipped == 3, "druga kopia pomija niezmienione pliki");
         q.DeleteForever();
         Check(!Directory.Exists(dir), "usunięcie sejfu kasuje jego folder");
         return fail;

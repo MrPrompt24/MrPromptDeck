@@ -61,7 +61,7 @@ Sejf działa jak pulpit, ale jego pliki są zaszyfrowane. W Eksploratorze Window
 • Dodawanie: przeciągnij pliki do okna sejfu albo użyj „Dodaj pliki…”. Program zapyta, czy PRZENIEŚĆ (oryginały znikną z dysku), czy SKOPIOWAĆ.
 • Dwuklik otwiera plik w jego programie. Zmiany wracają do sejfu, gdy zamkniesz okno sejfu.
 • „Wyciągnij…” odszyfrowuje pliki do wskazanego folderu.
-• Sejf blokuje się sam po zamknięciu okna, po zablokowaniu Windows i po 15 minutach bezczynności.
+• „Kopia jawna” (w oknie sejfu) robi NIEZASZYFROWANĄ kopię plików w wybranym folderze, na wypadek awarii programu lub dysku. Można włączyć kopię automatyczną przy każdym zablokowaniu. Kopia jest czytelna dla każdego, więc trzymaj ją na pendrive lub dysku, który odłączasz.\n• Sejf blokuje się sam po zamknięciu okna, po zablokowaniu Windows i po 15 minutach bezczynności.
 
 WAŻNE: nie ma odzyskiwania. Gdy zapomnisz PIN lub hasło, plików nie da się odczytać. Krótki PIN jest łatwiejszy do złamania, więc ważne rzeczy chroń hasłem.
 Aktualizacje programu nie ruszają sejfów (leżą w %APPDATA%\MrPromptDeck\Vaults)."),

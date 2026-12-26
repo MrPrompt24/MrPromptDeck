@@ -20,6 +20,8 @@ public class VaultMeta
     public int IconPx = 32;
     public string SortBy = "name";
     public bool SortDesc;
+    public string BackupDir = "";      // folder jawnych (niezaszyfrowanych) kopii
+    public bool AutoBackup;            // kopia przy każdym zablokowaniu sejfu
     public string Salt = "", WrapNonce = "", WrapTag = "", WrapKey = "";
     [System.Text.Json.Serialization.JsonIgnore] public string Dir = "";
 }
@@ -137,6 +139,33 @@ public sealed class Vault : IDisposable
         Meta.Mode = newMode;
         Wrap(Meta, key, newSecret);
         SaveMeta(Meta);
+    }
+
+    // Jawna kopia: odszyfrowane pliki w zwykłych folderach (dla odzyskania danych po awarii). Uzupełnia kopię:
+    // pomija pliki, które już tam są i się nie zmieniły; niczego, co wcześniej skopiowano, nie usuwa.
+    public (int Copied, int Skipped, List<string> Errors) BackupPlain(string destRoot)
+    {
+        int copied = 0, skipped = 0; var err = new List<string>();
+        var root = System.IO.Path.Combine(destRoot, DeskHost.Sanitize(Meta.Name));
+        Directory.CreateDirectory(root);
+        foreach (var e in entries.ToList())
+        {
+            try
+            {
+                var dest = System.IO.Path.Combine(root, e.Path.Replace('/', '\\'));
+                if (System.IO.Path.GetFileName(dest) == ".folder") { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dest)); continue; }
+                if (File.Exists(dest))
+                {
+                    var fi = new FileInfo(dest);
+                    if (fi.Length == e.Size && Math.Abs((fi.LastWriteTime - e.Mod).TotalSeconds) < 2) { skipped++; continue; }
+                    dest = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dest), System.IO.Path.GetFileNameWithoutExtension(dest) + " (" + e.Mod.ToString("yyyyMMdd-HHmmss") + ")" + System.IO.Path.GetExtension(dest));
+                    if (File.Exists(dest)) { skipped++; continue; }
+                }
+                ExportTo(e, dest); copied++;
+            }
+            catch (Exception ex) { err.Add(System.IO.Path.GetFileName(e.Path) + ": " + ex.Message); }
+        }
+        return (copied, skipped, err);
     }
 
     public void SavePrefs() { try { SaveMeta(Meta); } catch { } }

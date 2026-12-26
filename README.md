@@ -8,7 +8,7 @@ Dok w stylu macOS dla Windows oraz wirtualne pulpity do sprzątania prawdziwego 
 <br>A macOS-style dock for Windows plus virtual desktops that clean up your real desktop: apps and project folders at hand, files moved (never copied) onto named desktops.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Version 2.3.1](https://img.shields.io/badge/version-2.3.1-6366f1)
+![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-6366f1)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 
@@ -47,7 +47,7 @@ MrPrompt Deck to mała, samodzielna aplikacja Windows działająca jak launcher:
 - **Automatyczne sprzątanie** (Ustawienia → Automatyka): reguły „rozszerzenie → pulpit” (np. `pdf, docx` → Dokumenty). Program przenosi pliki dopiero po zadanym czasie leżenia na pulpicie, pomija otwarte i pobierane pliki, wszystko trafia do dziennika i można to cofnąć. Są gotowe zestawy reguł.
 - **Podpisy ikon**: nazwa po najechaniu albo stale widoczna pod ikoną (Ustawienia → Dok → Wygląd). Logo na wypustce pośrodku krawędzi paska, stałe ikony GitHub i strony autora, okno **Pomocy** z instrukcją dla początkujących.
 - **Wyszukiwarka po pulpitach** (Ctrl + Alt + F): szuka po nazwach plików, folderów i odnośników na wszystkich pulpitach, także bez polskich znaków.
-- **Sejfy (od 2.3.0)**: pulpity zabezpieczone PIN-em lub hasłem. Pliki są szyfrowane (AES-256-GCM, klucz z PBKDF2) i leżą w `%APPDATA%\MrPromptDeck\Vaults` pod losowymi nazwami, więc nie widać ich w Eksploratorze. Otwierasz je tylko w programie po podaniu PIN-u/hasła. Dane sejfów leżą poza instalacją, więc aktualizacja ich nie rusza.
+- **Sejfy (od 2.3.0)**: pulpity zabezpieczone PIN-em lub hasłem. Pliki są szyfrowane (AES-256-GCM, klucz z PBKDF2) i leżą w `%APPDATA%\MrPromptDeck\Vaults` pod losowymi nazwami, więc nie widać ich w Eksploratorze. Otwierasz je tylko w programie po podaniu PIN-u/hasła. Dane sejfów leżą poza instalacją, więc aktualizacja ich nie rusza. „Kopia jawna” (ręczna lub automatyczna przy blokowaniu) zapisuje niezaszyfrowane pliki do wybranego folderu na wypadek awarii.
 - **Szybkie wrzucanie**: przeciągnij pliki na ikonę „Pulpity” w doku i upuść na wybrany pulpit z listy. Opcjonalnie pozycja „Przenieś na pulpit MrPrompt Deck…” w menu Eksploratora.
 - **Środowisko pracy pulpitu**: lista programów, folderów, plików i stron www uruchamiana jednym kliknięciem (▶ przy pulpicie w doku lub w jego oknie).
 - **Kopia zapasowa** (Ustawienia → Kopia): eksport i import ustawień, pulpitów, reguł i dziennika do pliku `.mrdeck`; dzienna kopia automatyczna i kopia przed każdym importem.

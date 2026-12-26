@@ -205,7 +205,7 @@ class VaultWindow : Form
             Btn("Nowy folder", NewFolder), new ToolStripSeparator(),
             Btn("Otwórz", OpenSelected), Btn("Wyciągnij…", Extract, "Odszyfrowuje wybrane elementy do wskazanego folderu na dysku"),
             Btn("Zmień nazwę…", Rename), Btn("Usuń", DeleteSelected), new ToolStripSeparator(),
-            Btn("Zmień PIN / hasło…", ChangeSecret), Btn("Nazwa sejfu…", RenameVault), Btn("Usuń sejf…", DeleteVault), pathLbl,
+            Btn("Zmień PIN / hasło…", ChangeSecret), Btn("Nazwa sejfu…", RenameVault), BackupButton(), Btn("Usuń sejf…", DeleteVault), pathLbl,
             Btn("Zablokuj", () => Close(), "Zamyka sejf i usuwa odszyfrowane kopie", true),
         });
         pathLbl.ForeColor = Theme.Dim;
@@ -500,6 +500,70 @@ class VaultWindow : Form
         if (VaultDialogs.ChangeSecret(this, v)) { Status("PIN lub hasło zostało zmienione."); }
     }
 
+    ToolStripDropDownButton BackupButton()
+    {
+        var b = new ToolStripDropDownButton("Kopia jawna") { ForeColor = Theme.Fg, ToolTipText = "Niezaszyfrowana kopia zapasowa na wypadek awarii" };
+        b.DropDown.Renderer = Theme.Renderer(); b.DropDown.ForeColor = Theme.Fg; b.DropDown.BackColor = Theme.Panel;
+        b.DropDownOpening += (_, _) =>
+        {
+            b.DropDownItems.Clear();
+            b.DropDownItems.Add("Zrób kopię teraz…", null, (_, _) => BackupNow());
+            b.DropDownItems.Add(new ToolStripMenuItem("Automatycznie przy blokowaniu sejfu", null, (_, _) => ToggleAutoBackup()) { Checked = v.Meta.AutoBackup });
+            b.DropDownItems.Add("Zmień folder kopii…", null, (_, _) => { if (PickBackupDir(true)) Status("Folder kopii: " + v.Meta.BackupDir); });
+            b.DropDownItems.Add("-");
+            b.DropDownItems.Add(v.Meta.BackupDir.Length == 0 ? "Folder kopii: (nie wybrano)" : "Folder kopii: " + v.Meta.BackupDir).Enabled = false;
+        };
+        return b;
+    }
+
+    bool PickBackupDir(bool force)
+    {
+        if (!force && v.Meta.BackupDir.Length > 0 && Directory.Exists(v.Meta.BackupDir)) return true;
+        using var f = new FolderBrowserDialog { Description = "Wybierz folder na JAWNE kopie sejfu „" + v.Meta.Name + "”. Najlepiej na innym dysku lub pendrive.", SelectedPath = v.Meta.BackupDir };
+        if (f.ShowDialog(this) != DialogResult.OK) return false;
+        var sel = f.SelectedPath.TrimEnd('\\') + "\\";
+        if (sel.StartsWith(Vault.Root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "Kopia nie może leżeć w folderze samych sejfów.", Brand.Product); return false; }
+        v.Meta.BackupDir = f.SelectedPath; v.SavePrefs();
+        return true;
+    }
+
+    const string PlainWarn = "Kopia jawna zawiera pliki BEZ szyfrowania: każdy, kto ma dostęp do tego folderu, zobaczy je w Eksploratorze. Trzymaj ją w bezpiecznym miejscu (najlepiej na pendrive lub dysku, który odłączasz).";
+
+    void BackupNow()
+    {
+        if (MessageBox.Show(this, PlainWarn + "\n\nZrobić kopię teraz?", Brand.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (!PickBackupDir(false)) return;
+        RunBackup(true);
+    }
+
+    void ToggleAutoBackup()
+    {
+        if (v.Meta.AutoBackup) { v.Meta.AutoBackup = false; v.SavePrefs(); Status("Automatyczna kopia wyłączona."); return; }
+        if (MessageBox.Show(this, PlainWarn + "\n\nWłączyć automatyczną kopię przy każdym zablokowaniu sejfu?", Brand.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (!PickBackupDir(false)) return;
+        v.Meta.AutoBackup = true; v.SavePrefs(); Status("Automatyczna kopia włączona.");
+    }
+
+    void RunBackup(bool show)
+    {
+        try
+        {
+            Cursor = Cursors.WaitCursor;
+            var (c, s, errs) = v.BackupPlain(v.Meta.BackupDir);
+            Cursor = Cursors.Default;
+            Status($"Kopia gotowa: nowych {c}, bez zmian {s}.");
+            if (show || errs.Count > 0)
+                MessageBox.Show(this, $"Kopia w folderze:\n{Path.Combine(v.Meta.BackupDir, DeskHost.Sanitize(v.Meta.Name))}\n\nSkopiowano: {c}, bez zmian: {s}." + (errs.Count > 0 ? "\n\nBłędy:\n" + string.Join("\n", errs.Take(8)) : ""), Brand.Product, MessageBoxButtons.OK, errs.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        }
+        catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(this, "Kopia nie powiodła się: " + ex.Message, Brand.Product, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    void AutoBackupIfOn()
+    {
+        if (!v.Meta.AutoBackup || v.Meta.BackupDir.Length == 0 || !v.Unlocked) return;
+        try { v.SyncBack(); v.BackupPlain(v.Meta.BackupDir); } catch { }
+    }
+
     void RenameVault()
     {
         var n = Ask.Text(this, "Nazwa sejfu", "Nowa nazwa sejfu:", v.Meta.Name);
@@ -520,7 +584,7 @@ class VaultWindow : Form
     }
 
     // blokada bez pytań (zamknięcie programu, blokada Windows, bezczynność)
-    public void ForceLock() { if (locked) return; locked = true; try { v.Lock(); } catch { } Close(); }
+    public void ForceLock() { if (locked) return; AutoBackupIfOn(); locked = true; try { v.Lock(); } catch { } Close(); }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -532,6 +596,7 @@ class VaultWindow : Form
                 MessageBox.Show(this, "Niektóre pliki z sejfu są jeszcze otwarte w innych programach.\n\nZamknij je najpierw, aby ich zmiany trafiły do sejfu.\n\nZablokować mimo to? (zmiany w otwartych plikach mogą przepaść)",
                     Brand.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             { e.Cancel = true; return; }
+            AutoBackupIfOn();
             locked = true;
             try { v.Lock(); } catch { }
         }
