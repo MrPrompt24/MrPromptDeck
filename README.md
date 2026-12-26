@@ -8,7 +8,7 @@ Dok w stylu macOS dla Windows oraz wirtualne pulpity do sprzątania prawdziwego 
 <br>A macOS-style dock for Windows plus virtual desktops that clean up your real desktop: apps and project folders at hand, files moved (never copied) onto named desktops.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Version 2.2.3](https://img.shields.io/badge/version-2.2.2-6366f1)
+![Version 2.3.0](https://img.shields.io/badge/version-2.3.0-6366f1)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 
@@ -47,6 +47,7 @@ MrPrompt Deck to mała, samodzielna aplikacja Windows działająca jak launcher:
 - **Automatyczne sprzątanie** (Ustawienia → Automatyka): reguły „rozszerzenie → pulpit” (np. `pdf, docx` → Dokumenty). Program przenosi pliki dopiero po zadanym czasie leżenia na pulpicie, pomija otwarte i pobierane pliki, wszystko trafia do dziennika i można to cofnąć. Są gotowe zestawy reguł.
 - **Podpisy ikon**: nazwa po najechaniu albo stale widoczna pod ikoną (Ustawienia → Dok → Wygląd). Logo na wypustce pośrodku krawędzi paska, stałe ikony GitHub i strony autora, okno **Pomocy** z instrukcją dla początkujących.
 - **Wyszukiwarka po pulpitach** (Ctrl + Alt + F): szuka po nazwach plików, folderów i odnośników na wszystkich pulpitach, także bez polskich znaków.
+- **Sejfy (od 2.3.0)**: pulpity zabezpieczone PIN-em lub hasłem. Pliki są szyfrowane (AES-256-GCM, klucz z PBKDF2) i leżą w `%APPDATA%\MrPromptDeck\Vaults` pod losowymi nazwami, więc nie widać ich w Eksploratorze. Otwierasz je tylko w programie po podaniu PIN-u/hasła. Dane sejfów leżą poza instalacją, więc aktualizacja ich nie rusza.
 - **Szybkie wrzucanie**: przeciągnij pliki na ikonę „Pulpity” w doku i upuść na wybrany pulpit z listy. Opcjonalnie pozycja „Przenieś na pulpit MrPrompt Deck…” w menu Eksploratora.
 - **Środowisko pracy pulpitu**: lista programów, folderów, plików i stron www uruchamiana jednym kliknięciem (▶ przy pulpicie w doku lub w jego oknie).
 - **Kopia zapasowa** (Ustawienia → Kopia): eksport i import ustawień, pulpitów, reguł i dziennika do pliku `.mrdeck`; dzienna kopia automatyczna i kopia przed każdym importem.
@@ -118,6 +119,7 @@ Program.cs            punkt wejścia, blokada drugiej kopii
 DockForm.cs           okno docka: układ, rysowanie, mysz, menu
 Config.cs             model ustawień, zapis/odczyt JSON, lista domyślna
 Icons.cs              pobieranie i rysowanie ikon
+Vault.cs / VaultUi.cs sejfy: szyfrowanie i okna
 SettingsForm.cs       okno Ustawień (Dok, Pulpity, O programie)
 Desks.cs              pulpity: host, dziennik przenosin, cofanie
 DeskWindow.cs         okno pojedynczego pulpitu
@@ -178,6 +180,7 @@ MrPrompt Deck is a small standalone Windows app that works as a launcher: a tran
 - **Automatic cleanup** (Settings → Automatyka): "extension → desktop" rules (e.g. `pdf, docx` → Documents). Files are moved only after they have sat on the desktop for a set time, open and downloading files are skipped, everything is journaled and can be undone. Ready-made rule sets are included.
 - **Icon labels**: name on hover or always visible under the icon (Settings → Dock → Appearance). Logo tab at the bar's screen-side edge, fixed GitHub and website icons, and a **Help** window with a beginner's guide.
 - **Search across desktops** (Ctrl + Alt + F): finds file, folder and link names on all desktops, accent-insensitive.
+- **Safes (since 2.3.0)**: desktops protected by a PIN or password. Files are encrypted (AES-256-GCM, PBKDF2-derived key) and stored in `%APPDATA%\MrPromptDeck\Vaults` under random names, so they are invisible in Explorer. They open only inside the app after entering the PIN/password. Safe data lives outside the install folder, so updates never touch it.
 - **Quick drop**: drag files onto the "Pulpity" dock icon and drop them on a desktop in the pop-up list. Optional "Przenieś na pulpit MrPrompt Deck…" entry in the Explorer context menu.
 - **Desktop workspace**: a list of programs, folders, files and web pages launched with one click (▶ next to a desktop in the dock or in its window).
 - **Backup** (Settings → Kopia): export and import of settings, desktops, rules and the journal as a `.mrdeck` file; a daily automatic backup and one before every import.

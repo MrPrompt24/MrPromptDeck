@@ -81,6 +81,7 @@ static class T
             }
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
+        try { var vt = Path.Combine(Path.GetTempPath(), "deck-vault-" + Guid.NewGuid().ToString("N")); try { fail += VaultTest.Run(vt); } finally { try { Directory.Delete(vt, true); } catch { } } } catch (Exception ex) { Console.WriteLine("  FAIL sejf: " + ex); fail++; }
         Console.WriteLine(fail == 0 ? "WSZYSTKO OK" : "BŁĘDY: " + fail);
         return fail == 0 ? 0 : 1;
     }

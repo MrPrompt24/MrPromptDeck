@@ -110,6 +110,16 @@ class DockForm : Form
             if (host.Desks.Count > 0) deskMenu.DropDownItems.Add("-");
             deskMenu.DropDownItems.Add("Posprzątaj pulpit Windows…", null, (_, _) => OpenCleanup());
         };
+        var vaultMenu = new ToolStripMenuItem("Sejfy");
+        tm.Items.Add(vaultMenu);
+        vaultMenu.DropDownOpening += (_, _) =>
+        {
+            vaultMenu.DropDownItems.Clear();
+            foreach (var m in Vault.List()) { var mm = m; vaultMenu.DropDownItems.Add("🔒 " + m.Name, null, (_, _) => VaultHost.Open(mm, null)); }
+            if (vaultMenu.DropDownItems.Count > 0) vaultMenu.DropDownItems.Add("-");
+            vaultMenu.DropDownItems.Add("Nowy sejf…", null, (_, _) => VaultHost.CreateNew(null));
+        };
+        vaultMenu.DropDownItems.Add("(wczytywanie)");
         tm.Items.Add("Szukaj na pulpitach…   Ctrl+Alt+F", null, (_, _) => OpenSearch());
         tm.Items.Add("Dodaj aplikację…", null, (_, _) => AddApp(-1));
         tm.Items.Add("Ustawienia…", null, (_, _) => OpenSettings());
@@ -214,6 +224,7 @@ class DockForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         timer.Stop(); runTimer.Stop(); cleaner?.Stop();
+        VaultHost.LockAll();
         tray.Visible = false; tray.Dispose();
         base.OnFormClosed(e);
     }
@@ -425,7 +436,8 @@ class DockForm : Form
         var it = Items.FirstOrDefault(i => i.Kind == "desks");
         if (it == null) return;
         var p = new DeskPopup(host, Dpi, () => OnDesksIcon,
-            d => host.OpenDesk(d), async d => await Workspace.RunAsync(host, d, this), OpenSearch, OpenCleanup, () => OpenSettings(1));
+            d => host.OpenDesk(d), async d => await Workspace.RunAsync(host, d, this), OpenSearch, OpenCleanup, () => OpenSettings(1),
+            m => VaultHost.Open(m, null), () => VaultHost.CreateNew(null));
         p.OnDropDesk = DropOnDesk;
         float vOut = it.Base + it.Size + D(12);
         float uc = (it.U0 + it.U1) / 2f;

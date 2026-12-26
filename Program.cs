@@ -38,6 +38,7 @@ static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
+        Vault.CleanStaleTemp();   // po awarii mogły zostać odszyfrowane kopie: usuwamy je
         if (Mutex.TryOpenExisting("MrPromptDock.Single", out var old))
         {
             old.Dispose();

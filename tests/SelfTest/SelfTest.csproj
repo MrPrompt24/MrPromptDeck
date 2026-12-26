@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\FileMover.cs" Link="FileMover.cs" />
+    <Compile Include="..\..\Vault.cs" Link="Vault.cs" />
   </ItemGroup>
 </Project>

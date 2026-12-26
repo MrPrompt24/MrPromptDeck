@@ -34,7 +34,7 @@ class DeskPopup : Form
         get { var cp = base.CreateParams; cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST; return cp; }
     }
 
-    public DeskPopup(DeskHost host, float dpiScale, Func<bool> keepAlive, Action<Desk> open, Action<Desk> play, Action search, Action cleanup, Action manage)
+    public DeskPopup(DeskHost host, float dpiScale, Func<bool> keepAlive, Action<Desk> open, Action<Desk> play, Action search, Action cleanup, Action manage, Action<VaultMeta> openVault = null, Action newVault = null)
     {
         k = dpiScale; this.keepAlive = keepAlive;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true;
@@ -48,6 +48,13 @@ class DeskPopup : Form
             rows.Add(new Row { Text = d.Name, Right = host.CountItems(d).ToString(), Desk = true, D = dd, Act = () => open(dd), Play = d.Launch.Count > 0 ? () => play(dd) : null });
         }
         if (host.Desks.Count == 0) rows.Add(new Row { Text = "Brak pulpitów — dodaj w Ustawieniach", Header = true });
+        if (openVault != null)
+        {
+            rows.Add(new Row { Sep = true });
+            rows.Add(new Row { Text = "Sejfy (PIN / hasło)", Header = true });
+            foreach (var m in Vault.List()) { var mm = m; rows.Add(new Row { Text = "🔒 " + m.Name, Act = () => openVault(mm) }); }
+            rows.Add(new Row { Text = "Nowy sejf…", Act = newVault });
+        }
         rows.Add(new Row { Sep = true });
         rows.Add(new Row { Text = "Szukaj na pulpitach…", Right = "Ctrl+Alt+F", Act = search });
         rows.Add(new Row { Text = "Posprzątaj pulpit Windows…", Act = cleanup });

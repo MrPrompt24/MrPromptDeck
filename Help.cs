@@ -54,6 +54,17 @@ Szybsza droga: prawy przycisk na pasku, potem „Podpisy ikon”.
 
 Zbyt długie nazwy są skracane wielokropkiem. Przy stałych podpisach pełna nazwa i tak pokaże się po najechaniu."),
 
+        ("Sejfy (PIN / hasło)", @"# Sejf, czyli pulpit pod kluczem
+Sejf działa jak pulpit, ale jego pliki są zaszyfrowane. W Eksploratorze Windows ani na dysku ich nie zobaczysz. Otworzysz je tylko tutaj, po podaniu PIN-u lub hasła.
+
+• Najedź na ikonę „Pulpity” i wybierz „Nowy sejf…” (albo ikona przy zegarze → Sejfy).
+• Dodawanie: przeciągnij pliki do okna sejfu albo użyj „Dodaj pliki…”. Program zapyta, czy PRZENIEŚĆ (oryginały znikną z dysku), czy SKOPIOWAĆ.
+• Dwuklik otwiera plik w jego programie. Zmiany wracają do sejfu, gdy zamkniesz okno sejfu.
+• „Wyciągnij…” odszyfrowuje pliki do wskazanego folderu.
+• Sejf blokuje się sam po zamknięciu okna, po zablokowaniu Windows i po 15 minutach bezczynności.
+
+WAŻNE: nie ma odzyskiwania. Gdy zapomnisz PIN lub hasło, plików nie da się odczytać. Krótki PIN jest łatwiejszy do złamania, więc ważne rzeczy chroń hasłem.
+Aktualizacje programu nie ruszają sejfów (leżą w %APPDATA%\MrPromptDeck\Vaults)."),
         ("Pulpity", @"# Co to jest pulpit
 Pulpit to zwykły folder na dysku z własnym oknem. Pliki, które do niego wrzucisz, są PRZENOSZONE (nie kopiowane), więc nie zajmują miejsca drugi raz.
 
