@@ -16,6 +16,10 @@ public class VaultMeta
     public string Name = "";
     public string Mode = "pass";      // pin | pass
     public int Iter = 600000;
+    public string View = "details";   // widok okna: icons | details
+    public int IconPx = 32;
+    public string SortBy = "name";
+    public bool SortDesc;
     public string Salt = "", WrapNonce = "", WrapTag = "", WrapKey = "";
     [System.Text.Json.Serialization.JsonIgnore] public string Dir = "";
 }
@@ -134,6 +138,8 @@ public sealed class Vault : IDisposable
         Wrap(Meta, key, newSecret);
         SaveMeta(Meta);
     }
+
+    public void SavePrefs() { try { SaveMeta(Meta); } catch { } }
 
     public void Rename(string name) { Meta.Name = name.Trim(); SaveMeta(Meta); }
 

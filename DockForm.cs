@@ -115,7 +115,7 @@ class DockForm : Form
         vaultMenu.DropDownOpening += (_, _) =>
         {
             vaultMenu.DropDownItems.Clear();
-            foreach (var m in Vault.List()) { var mm = m; vaultMenu.DropDownItems.Add("🔒 " + m.Name, null, (_, _) => VaultHost.Open(mm, null)); }
+            foreach (var m in Vault.List()) { var mm = m; vaultMenu.DropDownItems.Add(m.Name, null, (_, _) => VaultHost.Open(mm, null)); }
             if (vaultMenu.DropDownItems.Count > 0) vaultMenu.DropDownItems.Add("-");
             vaultMenu.DropDownItems.Add("Nowy sejf…", null, (_, _) => VaultHost.CreateNew(null));
         };

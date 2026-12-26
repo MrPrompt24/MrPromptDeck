@@ -97,7 +97,9 @@ class DeskWindow : Form
         lv.LargeImageList = imgL; lv.SmallImageList = imgS;
         lv.MultiSelect = true; lv.LabelEdit = true; lv.AllowDrop = true; lv.HideSelection = false;
         lv.Columns.Add("Nazwa", 320); lv.Columns.Add("Typ", 120); lv.Columns.Add("Rozmiar", 100, HorizontalAlignment.Right); lv.Columns.Add("Zmieniono", 140);
-        lv.View = d.View == "details" ? View.Details : View.LargeIcon;
+        if (d.IconPx is not (16 or 32 or 48 or 64)) d.IconPx = 32;
+        imgL.ImageSize = new Size(d.IconPx, d.IconPx);
+        lv.View = d.View == "details" ? View.Details : d.IconPx <= 16 ? View.SmallIcon : View.LargeIcon;
         lv.FullRowSelect = true;
         lv.HandleCreated += (_, _) => { SetWindowTheme(lv.Handle, "Explorer", null); Spacing(); };
         lv.ItemActivate += (_, _) => OpenSelected();
@@ -158,7 +160,8 @@ class DeskWindow : Form
     void Spacing()
     {
         // odstęp między ikonami w widoku "Ikony" (LVM_SETICONSPACING)
-        int cx = 104, cy = 92;
+        int px = Math.Max(16, desk.IconPx);
+        int cx = px <= 16 ? 190 : 104 + (px - 32) * 2, cy = px <= 16 ? 26 : 92 + (px - 32) * 2;
         SendMessage(lv.Handle, 0x1035, IntPtr.Zero, (IntPtr)((cy << 16) | cx));
     }
 
@@ -207,7 +210,18 @@ class DeskWindow : Form
                 }
                 list.Add(e);
             }
-        return list.OrderByDescending(e => e.IsDir && !e.IsLink).ThenBy(e => e.IsLink).ThenBy(e => e.Display, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var ci = StringComparer.CurrentCultureIgnoreCase;
+        var ordered = list.OrderByDescending(e => e.IsDir && !e.IsLink).ThenBy(e => e.IsLink);   // foldery zawsze na początku
+        Func<Entry, object> key = desk.SortBy switch
+        {
+            "type" => e => System.IO.Path.GetExtension(e.Path).ToLowerInvariant(),
+            "size" => e => e.Size,
+            "date" => e => e.Mod,
+            _ => e => e.Display.ToLowerInvariant()
+        };
+        ordered = desk.SortDesc ? (desk.SortBy is "type" or "name" ? ordered.ThenByDescending(key, Comparer<object>.Create((a, b) => ci.Compare((string)a, (string)b))) : ordered.ThenByDescending(key))
+                                : (desk.SortBy is "type" or "name" ? ordered.ThenBy(key, Comparer<object>.Create((a, b) => ci.Compare((string)a, (string)b))) : ordered.ThenBy(key));
+        return ordered.ThenBy(e => e.Display, ci).ToList();
     }
 
     int IconFor(Entry e)
@@ -221,6 +235,7 @@ class DeskWindow : Form
         if (e.IsDir) { big = ShellIcon.Get(e.Missing ? "folder" : e.Path, true, e.Missing, false); small = ShellIcon.Get(e.Missing ? "folder" : e.Path, true, e.Missing, true); }
         else { big = ShellIcon.Get(probe, false, !real, false); small = ShellIcon.Get(probe, false, !real, true); }
         big ??= new Bitmap(32, 32); small ??= new Bitmap(16, 16);
+        big = ViewMenu.Scale(big, imgL.ImageSize.Width);
         if (e.IsLink) { Overlay(big, e.Missing); Overlay(small, e.Missing); }
         imgL.Images.Add(key, big); imgS.Images.Add(key, small);
         idx = imgL.Images.Count - 1;
@@ -325,7 +340,32 @@ class DeskWindow : Form
 
     void SetView(string v)
     {
-        desk.View = v; lv.View = v == "details" ? View.Details : View.LargeIcon; host.Cfg.Save();
+        desk.View = v; ApplyLayout(); host.Cfg.Save();
+    }
+
+    void SetLayout(string view, int px)
+    {
+        desk.View = view; desk.IconPx = px; ApplyLayout(); host.Cfg.Save();
+    }
+
+    void SetSort(string by, bool desc)
+    {
+        desk.SortBy = by; desk.SortDesc = desc; host.Cfg.Save(); Reload();
+    }
+
+    // ustawia widok i rozmiar ikon zgodnie z zapisanymi preferencjami pulpitu
+    void ApplyLayout()
+    {
+        int px = desk.IconPx is 16 or 32 or 48 or 64 ? desk.IconPx : 32;
+        if (imgL.ImageSize.Width != px)
+        {
+            lv.Items.Clear();
+            imgL.Images.Clear(); imgS.Images.Clear(); iconIdx.Clear();
+            imgL.ImageSize = new Size(px, px);
+        }
+        lv.View = desk.View == "details" ? View.Details : px <= 16 ? View.SmallIcon : View.LargeIcon;
+        if (lv.IsHandleCreated) Spacing();
+        Reload();
     }
 
     // =============== pełny ekran ===============
@@ -401,6 +441,7 @@ class DeskWindow : Form
         m.Items.Add("Dodaj odnośnik do pliku…", null, (_, _) => AddLinkFile());
         m.Items.Add("Dodaj odnośnik do folderu…", null, (_, _) => AddLinkFolder());
         m.Items.Add("-");
+        ViewMenu.Add(m, desk.View, desk.IconPx, desk.SortBy, desk.SortDesc, SetLayout, SetSort);
         m.Items.Add("Odśwież\tF5", null, (_, _) => Reload());
         m.Items.Add("Otwórz folder pulpitu w Eksploratorze", null, (_, _) => Explorer(cur));
     }

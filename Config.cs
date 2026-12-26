@@ -59,6 +59,9 @@ public class Desk
     public int X = int.MinValue, Y, W = 960, H = 640;
     public bool Max;
     public string View = "icons";                    // icons | details
+    public int IconPx = 32;                          // rozmiar ikon: 16 | 32 | 48 | 64
+    public string SortBy = "name";                   // name | type | size | date
+    public bool SortDesc;
     public List<LaunchRef> Launch = new();           // "środowisko pracy": co otworzyć jednym kliknięciem
     public bool LaunchOpenDesk = true;               // czy przy uruchomieniu środowiska otworzyć też okno pulpitu
 }

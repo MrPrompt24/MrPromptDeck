@@ -12,7 +12,7 @@ namespace MrPromptDeck;
 // Menu, które wysuwa się po najechaniu na ikonę "Pulpity" w doku.
 class DeskPopup : Form
 {
-    sealed class Row { public string Text = "", Right = ""; public Action Act, Play; public bool Sep, Header, Desk; public Desk D; }
+    sealed class Row { public string Text = "", Right = ""; public Action Act, Play; public bool Sep, Header, Desk, Vault; public Desk D; }
 
     readonly List<Row> rows = new();
     readonly float k;
@@ -52,7 +52,7 @@ class DeskPopup : Form
         {
             rows.Add(new Row { Sep = true });
             rows.Add(new Row { Text = "Sejfy (PIN / hasło)", Header = true });
-            foreach (var m in Vault.List()) { var mm = m; rows.Add(new Row { Text = "🔒 " + m.Name, Act = () => openVault(mm) }); }
+            foreach (var m in Vault.List()) { var mm = m; rows.Add(new Row { Text = m.Name, Vault = true, Act = () => openVault(mm) }); }
             rows.Add(new Row { Text = "Nowy sejf…", Act = newVault });
         }
         rows.Add(new Row { Sep = true });
@@ -178,6 +178,18 @@ class DeskPopup : Form
                     g.FillPath(br, p);
                 }
                 int tx = rc.X + (int)(12 * k);
+                if (r.Vault)
+                {
+                    // kłódka rysowana ręcznie (emoji nie renderuje się w tej czcionce)
+                    float bw = 16 * k, bh = 12 * k, bx = rc.X + 13 * k, by = rc.Y + (rc.Height - 20 * k) / 2 + 8 * k;
+                    using (var pen = new Pen(Color.FromArgb(230, 232, 242), 2.2f * k))
+                        g.DrawArc(pen, bx + 3 * k, by - 9 * k, bw - 6 * k, 14 * k, 180, 180);
+                    var body = new RectangleF(bx, by, bw, bh);
+                    using (var pb = Icons.Round(body, 3 * k))
+                    using (var br = new LinearGradientBrush(body, Theme.Accent, Theme.Teal, 45f)) g.FillPath(br, pb);
+                    using (var kb = new SolidBrush(Color.FromArgb(235, 255, 255, 255))) g.FillEllipse(kb, bx + bw / 2 - 1.8f * k, by + 3 * k, 3.6f * k, 3.6f * k);
+                    tx = (int)(rc.X + 42 * k);
+                }
                 if (r.Desk)
                 {
                     var ic = new RectangleF(rc.X + 10 * k, rc.Y + (rc.Height - 18 * k) / 2, 22 * k, 18 * k);

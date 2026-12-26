@@ -174,6 +174,9 @@ class VaultWindow : Form
     readonly ToolStripStatusLabel stLeft = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     readonly ToolStripLabel pathLbl = new() { ForeColor = Theme.Dim };
     readonly System.Windows.Forms.Timer idle = new() { Interval = 15000 };
+    readonly ImageList imgL = new() { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(32, 32) };
+    readonly ImageList imgS = new() { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(16, 16) };
+    readonly Dictionary<string, int> iconIdx = new();
     DateTime lastAct = DateTime.Now;
     bool busy, locked;
     const int IdleMinutes = 15;
@@ -183,7 +186,7 @@ class VaultWindow : Form
     public VaultWindow(Vault vault)
     {
         v = vault;
-        Text = "🔒 " + v.Meta.Name + " – sejf – " + Brand.Product;
+        Text = "Sejf: " + v.Meta.Name + " – " + Brand.Product;
         Icon = Brand.AppIcon(); Font = new Font("Segoe UI", 9.5f);
         BackColor = Theme.Bg; ForeColor = Theme.Fg; MinimumSize = new Size(560, 380); Size = new Size(860, 560);
         StartPosition = FormStartPosition.CenterScreen; KeyPreview = true;
@@ -210,6 +213,11 @@ class VaultWindow : Form
         lv.Dock = DockStyle.Fill; lv.BorderStyle = BorderStyle.None; lv.BackColor = Theme.Bg; lv.ForeColor = Theme.Fg;
         lv.View = View.Details; lv.FullRowSelect = true; lv.MultiSelect = true; lv.AllowDrop = true; lv.HideSelection = false;
         lv.Columns.Add("Nazwa", 420); lv.Columns.Add("Rozmiar", 100, HorizontalAlignment.Right); lv.Columns.Add("Zmieniono", 150);
+        lv.LargeImageList = imgL; lv.SmallImageList = imgS;
+        var cm = Theme.Menu();
+        cm.Opening += (_, _) => BuildMenu(cm);
+        lv.ContextMenuStrip = cm;
+        lv.HandleCreated += (_, _) => Spacing();
         lv.ItemActivate += (_, _) => OpenSelected();
         lv.DragEnter += (_, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         lv.DragOver += (_, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -225,6 +233,9 @@ class VaultWindow : Form
         idle.Tick += (_, _) => { if (!busy && (DateTime.Now - lastAct).TotalMinutes >= IdleMinutes) ForceLock(); };
         idle.Start();
         Activated += (_, _) => lastAct = DateTime.Now;
+        if (v.Meta.IconPx is not (16 or 32 or 48 or 64)) v.Meta.IconPx = 32;
+        imgL.ImageSize = new Size(v.Meta.IconPx, v.Meta.IconPx);
+        lv.View = ViewOf();
         Reload();
         Status("Plików nie widać w Eksploratorze ani na dysku. Przeciągnij tu pliki, aby je zaszyfrować.");
     }
@@ -248,16 +259,79 @@ class VaultWindow : Form
         }
         // puste foldery zapamiętujemy jako wpisy-znaczniki ".folder"
         lv.BeginUpdate(); lv.Items.Clear();
-        foreach (var r in rows.Where(r => r.Name != ".folder").OrderByDescending(r => r.Dir).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
+        var ci = StringComparer.CurrentCultureIgnoreCase;
+        var vis = rows.Where(r => r.Name != ".folder").ToList();
+        string Ext(Row r) => Path.GetExtension(r.Name).ToLowerInvariant();
+        var ord = vis.OrderByDescending(r => r.Dir);
+        bool d = v.Meta.SortDesc;
+        switch (v.Meta.SortBy)
         {
-            var it = new ListViewItem((r.Dir ? "📁 " : "🔒 ") + r.Name) { Tag = r };
+            case "type": ord = d ? ord.ThenByDescending(Ext, ci) : ord.ThenBy(Ext, ci); break;
+            case "size": ord = d ? ord.ThenByDescending(r => r.E?.Size ?? -1) : ord.ThenBy(r => r.E?.Size ?? -1); break;
+            case "date": ord = d ? ord.ThenByDescending(r => r.E?.Mod ?? DateTime.MinValue) : ord.ThenBy(r => r.E?.Mod ?? DateTime.MinValue); break;
+            default: ord = d ? ord.ThenByDescending(r => r.Name, ci) : ord.ThenBy(r => r.Name, ci); break;
+        }
+        foreach (var r in ord.ThenBy(r => r.Name, ci))
+        {
+            var it = new ListViewItem(r.Name) { Tag = r, ImageIndex = IconFor(r) };
             it.SubItems.Add(r.Dir ? "" : FmtSize(r.E.Size)); it.SubItems.Add(r.Dir ? "" : r.E.Mod.ToString("yyyy-MM-dd HH:mm"));
             lv.Items.Add(it);
         }
         lv.EndUpdate();
         pathLbl.Text = "   /" + cur;
         int files = v.Entries.Count(e => e.Path.Split('/').Last() != ".folder");
-        Text = "🔒 " + v.Meta.Name + " – sejf (" + files + ") – " + Brand.Product;
+        Text = "Sejf: " + v.Meta.Name + " (" + files + ") – " + Brand.Product;
+    }
+
+    View ViewOf() => v.Meta.View == "details" ? View.Details : v.Meta.IconPx <= 16 ? View.SmallIcon : View.LargeIcon;
+
+    void Spacing()
+    {
+        int px = Math.Max(16, v.Meta.IconPx);
+        int cx = px <= 16 ? 190 : 104 + (px - 32) * 2, cy = px <= 16 ? 26 : 92 + (px - 32) * 2;
+        Native.SendMessage(lv.Handle, 0x1035, IntPtr.Zero, (IntPtr)((cy << 16) | cx));
+    }
+
+    int IconFor(Row r)
+    {
+        string key = r.Dir ? "dir" : Path.GetExtension(r.Name).ToLowerInvariant();
+        if (iconIdx.TryGetValue(key, out var i)) return i;
+        Bitmap big, small;
+        if (r.Dir) { big = ShellIcon.Get("folder", true, true, false); small = ShellIcon.Get("folder", true, true, true); }
+        else { big = ShellIcon.Get("x" + key, false, true, false); small = ShellIcon.Get("x" + key, false, true, true); }
+        big ??= new Bitmap(32, 32); small ??= new Bitmap(16, 16);
+        imgL.Images.Add(key, ViewMenu.Scale(big, imgL.ImageSize.Width)); imgS.Images.Add(key, small);
+        return iconIdx[key] = imgL.Images.Count - 1;
+    }
+
+    void SetLayout(string view, int px)
+    {
+        v.Meta.View = view; v.Meta.IconPx = px; v.SavePrefs();
+        if (imgL.ImageSize.Width != px) { lv.Items.Clear(); imgL.Images.Clear(); imgS.Images.Clear(); iconIdx.Clear(); imgL.ImageSize = new Size(px, px); }
+        lv.View = ViewOf(); if (lv.IsHandleCreated) Spacing();
+        Reload();
+    }
+
+    void SetSort(string by, bool desc) { v.Meta.SortBy = by; v.Meta.SortDesc = desc; v.SavePrefs(); Reload(); }
+
+    void BuildMenu(ContextMenuStrip m)
+    {
+        m.Items.Clear();
+        var sel = Sel();
+        if (sel.Count > 0)
+        {
+            var open = m.Items.Add("Otwórz", null, (_, _) => OpenSelected());
+            open.Font = new Font(open.Font, FontStyle.Bold);
+            m.Items.Add("Wyciągnij…", null, (_, _) => Extract());
+            if (sel.Count == 1) m.Items.Add("Zmień nazwę…", null, (_, _) => Rename());
+            m.Items.Add("Usuń z sejfu\tDel", null, (_, _) => DeleteSelected());
+            m.Items.Add("-");
+        }
+        m.Items.Add("Dodaj pliki…", null, (_, _) => AddFiles());
+        m.Items.Add("Dodaj folder…", null, (_, _) => AddFolder());
+        m.Items.Add("Nowy folder", null, (_, _) => NewFolder());
+        m.Items.Add("-");
+        ViewMenu.Add(m, v.Meta.View, v.Meta.IconPx, v.Meta.SortBy, v.Meta.SortDesc, SetLayout, SetSort);
     }
 
     List<Row> Sel() => lv.SelectedItems.Cast<ListViewItem>().Select(i => (Row)i.Tag).ToList();
